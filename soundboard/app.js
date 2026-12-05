@@ -42,7 +42,7 @@ window.addEventListener('pagehide', () => { ++request; player.pause(); clearPad(
 const offline = document.querySelector('#offline');
 async function prepareOffline() {
   try {
-    const script = new URL('./sw.js?v=2', location.href);
+    const script = new URL('./sw.js?v=3', location.href);
     const registration = await navigator.serviceWorker.register(script);
     const worker = [registration.installing, registration.waiting, registration.active]
       .find(candidate => candidate?.scriptURL === script.href);
