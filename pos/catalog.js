@@ -16,9 +16,9 @@
   // Price edits keep their values while newly published servings remain available.
   function withNewServings(original,edited){
    if(!edited)return original;if(!original)return edited;
-   // A device may still have a full copy of the old configurable lunch deal.
-   // Carry forward price edits only for the two current course SKUs.
-   if(original.setMenu?.kind==='lunch'){
+   // Older devices may have saved the entire configurable deal along with a price edit.
+   // Keep only price edits for servings that are still on the published set menu.
+   if(original.setMenu){
     const variants=original.variants.map(variant=>{
      const saved=edited.variants.find(v=>v.sku===variant.sku);
      return saved?{...variant,price_pence:saved.price_pence}:variant;

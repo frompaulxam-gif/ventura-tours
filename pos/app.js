@@ -53,7 +53,7 @@ function renderMenu(){
 }
 function itemGrid(products){return `<div class="tile-grid products">${products.map(p=>{
  const prices=p.variants.map(v=>v.price_pence),min=Math.min(...prices),max=Math.max(...prices),single=p.variants.length===1,serving=single&&p.variants[0].option!=='Standard'?p.variants[0].option:'',lines=bills[table].lines.filter(l=>p.variants.some(v=>v.sku===l.sku||v.sku===l.extraMeat?.base.sku));
- return `<article class="tile item product-card ${p.setMenu?'set-menu-card ':''}${lastAddedId===p.id?'just-added':''}"><button class="item-main" data-action="product" data-value="${p.id}" aria-label="${esc(p.name+(serving?' ('+serving+')':'')+' · '+(min!==max?'From ':'')+money(min))}">${p.menu_number?`<span class="item-no">${p.menu_number}</span>`:''}<span class="tile-name">${esc(p.name)}</span>${serving?`<span class="item-serving">(${esc(serving)})</span>`:''}<span class="tile-sub">${p.setMenu?.kind==='early'?'Choose options · ':min!==max?'From ':''}${money(min)}</span></button>${lines.map(l=>`<div class="card-line">${(!single||l.extraMeat||lines.some(line=>line.unitPrice!==min))?`<div class="card-option">${esc(l.option)}<span>${money(l.unitPrice)} each</span></div>`:''}<div class="card-quantity"><button data-action="minus" data-value="${esc(l.key||l.sku)}" aria-label="Remove one ${esc(p.name+' · '+l.option)}">−</button><output aria-label="Quantity of ${esc(p.name+' · '+l.option)}">${l.quantity}</output><button data-action="plus" data-value="${esc(l.key||l.sku)}" aria-label="Add one ${esc(p.name+' · '+l.option)}" ${l.quantity>=999?'disabled':''}>+</button></div></div>`).join('')}</article>`
+ return `<article class="tile item product-card ${p.setMenu?'set-menu-card ':''}${lastAddedId===p.id?'just-added':''}"><button class="item-main" data-action="product" data-value="${p.id}" aria-label="${esc(p.name+(serving?' ('+serving+')':'')+' · '+(min!==max?'From ':'')+money(min))}">${p.menu_number?`<span class="item-no">${p.menu_number}</span>`:''}<span class="tile-name">${esc(p.name)}</span>${serving?`<span class="item-serving">(${esc(serving)})</span>`:''}<span class="tile-sub">${min!==max?'From ':''}${money(min)}</span></button>${lines.map(l=>`<div class="card-line">${(!single||l.extraMeat||lines.some(line=>line.unitPrice!==min))?`<div class="card-option">${esc(l.option)}<span>${money(l.unitPrice)} each</span></div>`:''}<div class="card-quantity"><button data-action="minus" data-value="${esc(l.key||l.sku)}" aria-label="Remove one ${esc(p.name+' · '+l.option)}">−</button><output aria-label="Quantity of ${esc(p.name+' · '+l.option)}">${l.quantity}</output><button data-action="plus" data-value="${esc(l.key||l.sku)}" aria-label="Add one ${esc(p.name+' · '+l.option)}" ${l.quantity>=999?'disabled':''}>+</button></div></div>`).join('')}</article>`
  }).join('')}</div>`}
 function renderMenuContent(){
  const query=normaliseSearch(menuQuery),searching=menuQuery.trim().length>0;
@@ -88,7 +88,7 @@ function renderSearchSuggestions(){
  popup.hidden=!open;input.setAttribute('aria-expanded',String(open));input.removeAttribute('aria-activedescendant');$('#menu-content').hidden=open;
  if(!open){list.innerHTML='';searchSuggestionIndex=-1;return}
  list.innerHTML=matches.map(({product:p,approximate},index)=>{const prices=p.variants.map(v=>v.price_pence),min=Math.min(...prices),max=Math.max(...prices),single=p.variants.length===1,serving=single&&p.variants[0].option!=='Standard'?' · '+p.variants[0].option:'';
- return `<button type="button" role="option" aria-selected="false" tabindex="-1" class="search-suggestion" id="menu-suggestion-${index}" data-action="search-product" data-value="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><small>${approximate?'Similar spelling · ':''}${esc(p.section+serving)}</small></span><span class="suggestion-price">${min!==max?'From ':''}${money(min)}<small>${p.setMenu?.kind==='lunch'?'Choose courses':p.setMenu?'Choose set':single?'Tap to add':'Choose option'}</small></span></button>`}).join('');
+ return `<button type="button" role="option" aria-selected="false" tabindex="-1" class="search-suggestion" id="menu-suggestion-${index}" data-action="search-product" data-value="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><small>${approximate?'Similar spelling · ':''}${esc(p.section+serving)}</small></span><span class="suggestion-price">${min!==max?'From ':''}${money(min)}<small>${p.setMenu?.kind==='lunch'?'Choose courses':single?'Tap to add':'Choose option'}</small></span></button>`}).join('');
  $('.search-all').textContent=`View ${searchMatches.length===1?'1 match':'all '+searchMatches.length+' matches'}`;
  selectSearchSuggestion(searchSuggestionIndex);
 }
@@ -101,7 +101,6 @@ function selectSearchSuggestion(index){
 function closeSearchSuggestions(){searchSuggestionsOpen=false;searchSuggestionIndex=-1;renderSearchSuggestions()}
 function chooseSearchProduct(id){closeSearchSuggestions();$('#menu-search')?.blur();product(id)}
 document.addEventListener('input',event=>{if(event.target.id==='menu-search'){menuQuery=event.target.value;searchSuggestionsOpen=true;searchSuggestionIndex=-1;renderMenuContent()}if(event.target.id==='editor-search'){editorQuery=event.target.value;renderEditorList()}});
-document.addEventListener('change',event=>{if(event.target.matches('[data-set-field]'))updateSetMenuSheet()});
 document.addEventListener('focusin',event=>{if(event.target.id==='menu-search'){searchSuggestionsOpen=true;searchSuggestionIndex=-1;renderMenuContent()}});
 document.addEventListener('focusout',event=>{if(event.target.closest('.search-wrap')&&!event.relatedTarget?.closest('.search-wrap'))closeSearchSuggestions()});
 document.addEventListener('pointerdown',event=>{if(event.target.closest('.search-suggestion'))event.preventDefault();else if(!event.target.closest('.search-wrap'))closeSearchSuggestions()});
@@ -155,47 +154,9 @@ function product(id){
   openSheet(header(selected.name)+`<div class="choice-grid lunch-courses">${buttons}</div>`);
   return;
  }
- if(selected.setMenu){openSetMenu(selected);return}
  if(selected.variants.length===1){addItem(selected,selected.variants[0]);return}
  choice=null;openSheet(header(selected.name)+`<p class="sheet-desc">${esc(selected.description||'Choose a size or serving.')}</p><div class="choice-grid">${selected.variants.map((v,i)=>`<button class="choice" data-action="choose" data-value="${i}"><span>${esc(v.option)}</span><small>${money(v.price_pence)}</small></button>`).join('')}</div><button class="wide-btn primary" id="add-choice" data-action="add" disabled>Choose an option</button>`)
 }
-function setChoiceText(item){
- if(typeof item==='string')return item;
- if(Array.isArray(item))item={name:item[0],delta:item[1]};
- const detail=item.detail?` (${item.detail})`:'';
- const delta=item.delta?` (+${money(item.delta)})`:'';
- const portion=item.portion?` (${item.portion})`:'';
- return item.name+portion+detail+delta;
-}
-function setSelect(id,label,items,placeholder='Choose an option',required=true){
- const values=items.map((item,i)=>`<option value="${i}">${esc(setChoiceText(item))}</option>`).join('');
- return `<label class="form-field set-field" for="set-${id}">${esc(label)}${required?' <span class="required-mark">*</span>':''}<select class="standalone-input" id="set-${id}" data-set-field="${id}">${placeholder?`<option value="">${esc(placeholder)}</option>`:''}${values}</select></label>`;
-}
-function setValue(id){const el=$(`#set-${id}`);return el?el.value:''}
-function selectedSetItem(items,id){const value=setValue(id);return value===''?null:items[Number(value)]}
-function setPriceSummary(){
- const p=selected,set=p?.setMenu;if(!set)return null;
- const values=Object.fromEntries(SetMenuBuilder.fields.map(field=>[field,setValue(field)]));
- try{const quote=SetMenuBuilder.quote(p,values);return {ready:quote.ready,total:quote.total,selections:quote.selections,extras:quote.total-p.variants[0].price_pence,quote}}catch{return {ready:false,total:p.variants[0].price_pence,selections:[],extras:0};}
-}
-function updateSetMenuSheet(){
- const set=selected?.setMenu;if(!set)return;
- const summary=setPriceSummary(),totalEl=$('#set-total'),summaryEl=$('#set-summary'),add=$('#add-set');
- if(totalEl)totalEl.textContent=money(summary.total);
- if(summaryEl)summaryEl.textContent=summary.selections.length?summary.selections.join(' · '):'Choose the required options to build this set menu.';
- if(add){add.disabled=!summary.ready;add.textContent=summary.ready?`Add to Table ${table} · ${money(summary.total)}`:'Choose the required options';}
-}
-function openSetMenu(p){
- const set=p.setMenu;
- openSheet(header(p.name)+`<p class="sheet-desc">${esc(set.subtitle)}</p><p class="set-menu-notice">${esc(set.notice)}</p><div class="set-menu-form">${setSelect('starter','Starter',set.starters)}${setSelect('main','Main course',set.mains)}${setSelect('protein','Protein',set.proteins)}${setSelect('side','Side',set.sides)}${setSelect('drink','Drink (optional)',set.drinks,'No drink',false)}${setSelect('sauce','Extra sauce (optional)',set.sauces,'No extra sauce',false)}</div><div class="set-menu-total"><span>Menu total</span><strong id="set-total">${money(p.variants[0].price_pence)}</strong></div><p class="set-menu-summary" id="set-summary"></p><p class="form-error" id="set-error" role="alert"></p><button class="wide-btn primary" id="add-set" data-action="add-set" disabled>Choose the required options</button>`);
- updateSetMenuSheet();
-}
-function addSetMenu(){
- const p=selected,set=p?.setMenu,summary=setPriceSummary();if(!p||!set||!summary?.ready){$('#set-error').textContent='Choose each required option before adding this set menu.';return}
- const quote=summary.quote||SetMenuBuilder.quote(p,Object.fromEntries(SetMenuBuilder.fields.map(field=>[field,setValue(field)])),true);
- addItem(p,{sku:quote.sku,option:quote.option,price_pence:quote.total});
-}
-
 let pendingExtraMeat=null;
 const extraProteins=['Chicken','Pork','Beef','Prawns','Seafood','Duck'];
 function extraMeatLines(){
@@ -449,7 +410,6 @@ document.addEventListener('click',e=>{let btn=e.target.closest('[data-action]');
   if(serving)addItem(selected,serving);
   return;
  }
- if(a==='add-set'){addSetMenu();return}
  if(a==='plus'||a==='minus'){changeQuantity(v,a==='plus'?1:-1);return}
  if(a==='confirm-remove'){confirmRemoval();return}
  if(a==='discount'){applyDiscount(btn.dataset.type,+v);return}
