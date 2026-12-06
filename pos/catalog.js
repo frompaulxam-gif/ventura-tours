@@ -16,6 +16,15 @@
   // Price edits keep their values while newly published servings remain available.
   function withNewServings(original,edited){
    if(!edited)return original;if(!original)return edited;
+   // A device may still have a full copy of the old configurable lunch deal.
+   // Carry forward price edits only for the two current course SKUs.
+   if(original.setMenu?.kind==='lunch'){
+    const variants=original.variants.map(variant=>{
+     const saved=edited.variants.find(v=>v.sku===variant.sku);
+     return saved?{...variant,price_pence:saved.price_pence}:variant;
+    });
+    return {...original,variants};
+   }
    const savedSkus=new Set(edited.variants.map(v=>v.sku));
    return {...original,...edited,variants:[...edited.variants,...original.variants.filter(v=>!savedSkus.has(v.sku))]};
   }

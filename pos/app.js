@@ -4,7 +4,7 @@ BillingEngine.setMenuProducts(MENU);
 const params=new URLSearchParams(location.search),variant='a';
 document.documentElement.dataset.style=['selected','walnut','jade','clay','impeccable','functional','functional-large'].includes(params.get('style'))?params.get('style'):'selected';
 const names={a:'A · Guided',b:'B · Quick picker',c:'C · Table desk'};
-let screen='tables',group='Food',category='',wineCategory='',table='1',selected=null,choice=null,setDraft=null,menuQuery='',categoryOpen=false,lastAddedId=null,feedbackTimer=null,toastTimer=null,pendingRemoval=null,historyLimit=50,pendingRestore=null,editorQuery='',editingProduct=null,pendingMove=null,tableView='map',mapZoom=1;
+let screen='tables',group='Food',category='',wineCategory='',table='1',selected=null,choice=null,menuQuery='',categoryOpen=false,lastAddedId=null,feedbackTimer=null,toastTimer=null,pendingRemoval=null,historyLimit=50,pendingRestore=null,editorQuery='',editingProduct=null,pendingMove=null,tableView='map',mapZoom=1;
 const key='thaiboran-billing-v1'+(params.has('test')?'-test':''),tableIds=[...Array.from({length:13},(_,i)=>String(i+1)).filter(id=>id!=='11'),...Array.from({length:5},(_,i)=>'F'+(i+1))],blank=()=>({lines:[],discount:{type:'none',value:0},serviceRate:10});
 let bills=Object.fromEntries(tableIds.map(id=>[id,blank()])),storageProblem='';
 try{const raw=localStorage.getItem(key);if(raw){const saved=JSON.parse(raw);if(!saved||tableIds.some(id=>!saved[id]))throw Error('Stored bills could not be read.');for(const id of tableIds){const b=saved[id];if(!Array.isArray(b.lines)||b.lines.some(l=>typeof l.name!=='string'||typeof l.option!=='string'||typeof l.sku!=='string'||l.quantity<1))throw Error('Invalid saved items.');BillingEngine.calculate(b,'afterDiscount')}bills=saved}}catch(e){storageProblem='Saved bills could not be loaded. Do not add orders until this is resolved.';}
@@ -20,7 +20,7 @@ const drinkCats=[['Soft drinks','drink'],['Beer & cider','rice'],['Cocktails','d
 const wineCats=[['White','white',['White wine']],['Rosé','rose',['Rosé wine']],['Red','red',['Red wine']],['Special','special',['Sparkling wine']],['Other','other',[]]];
 const wineProducts=name=>{const entry=wineCats.find(([label])=>label===name);return MENU.filter(p=>p.group==='Wine'&&(name==='Other'?!wineCats.filter(([label])=>label!=='Other').some(([, ,sections])=>sections.includes(p.section)):entry?.[2].includes(p.section)))};
 const sections={Extras:['Extras'],'Set menu':['Set menus'],Starters:['Starters','Vegetarian starters'],Mains:['Curries','Stir fried','Signature dishes'],Soups:['Soups'],Salads:['Salads'],'Rice & noodles':['Rice & noodles'],Sides:['Side dishes','Extra sides'],Sauces:['Extra sauces'],Desserts:['Desserts'],'Soft drinks':['Soft drinks'],'Beer & cider':['Beer & cider','Alcohol-free beer & cider'],Cocktails:['Cocktails'],Wine:['Red wine','White wine','Rosé wine','Sparkling wine'],Spirits:['Spirits, liqueurs & brandy','Shots'],Mocktails:['Mocktails'],Juices:['Fruit juice'],'Tea & coffee':['Hot drinks','Coffee liqueurs'],'More drinks':['Thai iced drinks','Iced tea','Kid’s drinks','Drink modifiers']};
-function tile(label,cls,act,sub=''){return `<button class="tile ${cls}" data-action="${act}" data-value="${esc(label)}"><span class="tile-name">${esc(label)}</span>${sub?`<span class="tile-sub">${sub}</span>`:''}</button>`}
+function tile(label,cls,act,sub='',value=label){return `<button class="tile ${cls}" data-action="${act}" data-value="${esc(value)}"><span class="tile-name">${esc(label)}</span>${sub?`<span class="tile-sub">${sub}</span>`:''}</button>`}
 const navIcons={menu:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',bill:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 7h6M9 11h6M9 15h3"/>',tables:'<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 3v3M17 3v3M7 18v3M17 18v3"/>',history:'<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>'};
 function nav(){const links=[['menu',navIcons.menu,'Menu'],['bill',navIcons.bill,'Bill'],['tables',navIcons.tables,'Tables'],['history',navIcons.history,'History']];$('#nav').innerHTML=links.map(([id,icon,label])=>`<button class="nav-link ${(screen===id||(screen==='editor'&&id==='menu'))?'active':''}" data-action="${id}"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}</button>`).join('')}
 function render(){document.body.className='variant-'+variant+' screen-'+screen;$('#save-status').textContent=storageProblem||'Saved on this device';if(storageProblem)$('#save-status').classList.add('save-error');$('#table-name').textContent='Table '+table;nav();$('#dock').innerHTML='';if(screen==='tables')renderTables();else if(screen==='bill')renderBill();else if(screen==='history')renderHistory();else if(screen==='editor')renderEditor();else renderMenu();}
@@ -48,12 +48,12 @@ const makeSearchIndex=()=>MenuSearch.createIndex(MENU);
 let menuSearchIndex=makeSearchIndex(),searchMatches=[],searchSuggestionsOpen=false,searchSuggestionIndex=-1;
 function renderMenu(){
  searchSuggestionsOpen=false;searchSuggestionIndex=-1;
- $('#main').innerHTML=`<div class="heading-row"><div><div class="eyebrow">TABLE ${table}</div><h1 id="menu-title">${category||'Add to the order'}</h1><p class="intro">Search the menu or browse the categories.</p></div></div><div class="menu-tools"><button class="text-btn install-link" data-action="install-app">Add to Home Screen</button><button class="small-btn" data-action="edit-menu">Edit menu & prices</button></div><div class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg><input class="search" id="menu-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="menu-suggestions" aria-expanded="false" aria-label="Search food and drinks" placeholder="Search dishes, drinks or menu no." value="${esc(menuQuery)}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" enterkeyhint="search"><button class="search-clear" data-action="clear-search" aria-label="Clear search" ${menuQuery?'':'hidden'}>×</button><div class="search-suggestions" id="search-suggestions" hidden><div id="menu-suggestions" role="listbox" aria-label="Menu suggestions"></div><button type="button" class="search-all" data-action="show-search-results"></button></div></div><div id="menu-browse">${category?`<button class="small-btn" data-action="back">‹ ${wineCategory?'Back to Wine':'Back to categories'}</button>`:`<div class="tile-grid top-tiles">${tile('Food','food'+(group==='Food'?' chosen':''),'group','Starters, mains & more')}${tile('Drinks','drinks'+(group==='Drinks'?' chosen':''),'group','Soft drinks, wine & more')}${tile('Set menu','set-menu-tile','category','Lunch £14 · Early Bird £18')}</div>`}</div><div id="search-status" class="section-caption" role="status" aria-live="polite" aria-atomic="true"></div><div id="menu-content"></div>`;
+ $('#main').innerHTML=`<div class="heading-row"><div><div class="eyebrow">TABLE ${table}</div><h1 id="menu-title">${category||'Add to the order'}</h1><p class="intro">Search the menu or browse the categories.</p></div></div><div class="menu-tools"><button class="text-btn install-link" data-action="install-app">Add to Home Screen</button><button class="small-btn" data-action="edit-menu">Edit menu & prices</button></div><div class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg><input class="search" id="menu-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="menu-suggestions" aria-expanded="false" aria-label="Search food and drinks" placeholder="Search dishes, drinks or menu no." value="${esc(menuQuery)}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" enterkeyhint="search"><button class="search-clear" data-action="clear-search" aria-label="Clear search" ${menuQuery?'':'hidden'}>×</button><div class="search-suggestions" id="search-suggestions" hidden><div id="menu-suggestions" role="listbox" aria-label="Menu suggestions"></div><button type="button" class="search-all" data-action="show-search-results"></button></div></div><div id="menu-browse">${category?`<button class="small-btn" data-action="back">‹ ${wineCategory?'Back to Wine':'Back to categories'}</button>`:`<div class="tile-grid top-tiles">${tile('Food','food'+(group==='Food'?' chosen':''),'group','Starters, mains & more')}${tile('Drinks','drinks'+(group==='Drinks'?' chosen':''),'group','Soft drinks, wine & more')}${tile('Set menu','set-menu-tile','category','Lunch Deal · Early Bird')}</div>`}</div><div id="search-status" class="section-caption" role="status" aria-live="polite" aria-atomic="true"></div><div id="menu-content"></div>`;
  renderMenuContent();dock();
 }
 function itemGrid(products){return `<div class="tile-grid products">${products.map(p=>{
  const prices=p.variants.map(v=>v.price_pence),min=Math.min(...prices),max=Math.max(...prices),single=p.variants.length===1,serving=single&&p.variants[0].option!=='Standard'?p.variants[0].option:'',lines=bills[table].lines.filter(l=>p.variants.some(v=>v.sku===l.sku||v.sku===l.extraMeat?.base.sku));
- return `<article class="tile item product-card ${p.setMenu?'set-menu-card ':''}${lastAddedId===p.id?'just-added':''}"><button class="item-main" data-action="product" data-value="${p.id}" aria-label="${esc(p.name+(serving?' ('+serving+')':'')+' · '+(min!==max?'From ':'')+money(min))}">${p.menu_number?`<span class="item-no">${p.menu_number}</span>`:''}<span class="tile-name">${esc(p.name)}</span>${serving?`<span class="item-serving">(${esc(serving)})</span>`:''}<span class="tile-sub">${p.setMenu?'Choose options · ':min!==max?'From ':''}${money(min)}</span></button>${lines.map(l=>`<div class="card-line">${(!single||l.extraMeat||lines.some(line=>line.unitPrice!==min))?`<div class="card-option">${esc(l.option)}<span>${money(l.unitPrice)} each</span></div>`:''}<div class="card-quantity"><button data-action="minus" data-value="${esc(l.key||l.sku)}" aria-label="Remove one ${esc(p.name+' · '+l.option)}">−</button><output aria-label="Quantity of ${esc(p.name+' · '+l.option)}">${l.quantity}</output><button data-action="plus" data-value="${esc(l.key||l.sku)}" aria-label="Add one ${esc(p.name+' · '+l.option)}" ${l.quantity>=999?'disabled':''}>+</button></div></div>`).join('')}</article>`
+ return `<article class="tile item product-card ${p.setMenu?'set-menu-card ':''}${lastAddedId===p.id?'just-added':''}"><button class="item-main" data-action="product" data-value="${p.id}" aria-label="${esc(p.name+(serving?' ('+serving+')':'')+' · '+(min!==max?'From ':'')+money(min))}">${p.menu_number?`<span class="item-no">${p.menu_number}</span>`:''}<span class="tile-name">${esc(p.name)}</span>${serving?`<span class="item-serving">(${esc(serving)})</span>`:''}<span class="tile-sub">${p.setMenu?.kind==='early'?'Choose options · ':min!==max?'From ':''}${money(min)}</span></button>${lines.map(l=>`<div class="card-line">${(!single||l.extraMeat||lines.some(line=>line.unitPrice!==min))?`<div class="card-option">${esc(l.option)}<span>${money(l.unitPrice)} each</span></div>`:''}<div class="card-quantity"><button data-action="minus" data-value="${esc(l.key||l.sku)}" aria-label="Remove one ${esc(p.name+' · '+l.option)}">−</button><output aria-label="Quantity of ${esc(p.name+' · '+l.option)}">${l.quantity}</output><button data-action="plus" data-value="${esc(l.key||l.sku)}" aria-label="Add one ${esc(p.name+' · '+l.option)}" ${l.quantity>=999?'disabled':''}>+</button></div></div>`).join('')}</article>`
  }).join('')}</div>`}
 function renderMenuContent(){
  const query=normaliseSearch(menuQuery),searching=menuQuery.trim().length>0;
@@ -64,7 +64,14 @@ function renderMenuContent(){
   else{$('#search-status').textContent='Choose a wine category';$('#menu-content').innerHTML=`<div class="tile-grid categories wine-categories">${wineCats.map(([name,colour])=>{const count=wineProducts(name).length;return tile(name,'wine-'+colour,'wine-category',name==='Special'?'Sparkling · '+count:count+' '+(count===1?'wine':'wines'))}).join('')}</div>`;}
  }
  else if(category){$('#search-status').textContent='Tap to add. Dishes with choices will ask for an option.';$('#menu-content').innerHTML=itemGrid(MENU.filter(p=>(sections[category]||[]).includes(p.section)))+(category==='Extras'?'<button class="wide-btn" data-action="extra-meat">Extra meat · custom price</button>':'');}
- else if(categoryOpen){$('#search-status').textContent=group+' categories';$('#menu-content').innerHTML=`<div class="tile-grid categories">${(group==='Food'?foodCats:drinkCats).map(([name,colour])=>tile(name,'tile-'+colour,'category')).join('')}</div>`;}
+ else if(categoryOpen){
+  $('#search-status').textContent=group+' categories';
+  const specials=group==='Drinks'?MENU.filter(p=>p.happyHour).map(p=>
+   tile(p.name,'tile-special','product',money(p.variants[0].price_pence),p.id)
+  ).join(''):'';
+  const categories=(group==='Food'?foodCats:drinkCats).map(([name,colour])=>tile(name,'tile-'+colour,'category')).join('');
+  $('#menu-content').innerHTML=`<div class="tile-grid categories">${specials}${categories}</div>`;
+ }
  else{$('#search-status').textContent='';$('#menu-content').innerHTML='';}
  if(!searching)searchMatches=[];
  renderSearchSuggestions();
@@ -81,7 +88,7 @@ function renderSearchSuggestions(){
  popup.hidden=!open;input.setAttribute('aria-expanded',String(open));input.removeAttribute('aria-activedescendant');$('#menu-content').hidden=open;
  if(!open){list.innerHTML='';searchSuggestionIndex=-1;return}
  list.innerHTML=matches.map(({product:p,approximate},index)=>{const prices=p.variants.map(v=>v.price_pence),min=Math.min(...prices),max=Math.max(...prices),single=p.variants.length===1,serving=single&&p.variants[0].option!=='Standard'?' · '+p.variants[0].option:'';
- return `<button type="button" role="option" aria-selected="false" tabindex="-1" class="search-suggestion" id="menu-suggestion-${index}" data-action="search-product" data-value="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><small>${approximate?'Similar spelling · ':''}${esc(p.section+serving)}</small></span><span class="suggestion-price">${min!==max?'From ':''}${money(min)}<small>${p.setMenu?'Choose set':single?'Tap to add':'Choose option'}</small></span></button>`}).join('');
+ return `<button type="button" role="option" aria-selected="false" tabindex="-1" class="search-suggestion" id="menu-suggestion-${index}" data-action="search-product" data-value="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><small>${approximate?'Similar spelling · ':''}${esc(p.section+serving)}</small></span><span class="suggestion-price">${min!==max?'From ':''}${money(min)}<small>${p.setMenu?.kind==='lunch'?'Choose courses':p.setMenu?'Choose set':single?'Tap to add':'Choose option'}</small></span></button>`}).join('');
  $('.search-all').textContent=`View ${searchMatches.length===1?'1 match':'all '+searchMatches.length+' matches'}`;
  selectSearchSuggestion(searchSuggestionIndex);
 }
@@ -110,17 +117,44 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();if(event.target.getAttribute('aria-expanded')==='true')closeSearchSuggestions();else{menuQuery='';event.target.value='';renderMenuContent()}
  }
 });
-function serviceExempt(b,t){return t.serviceRate===10&&b.lines.some(line=>line.serviceExempt)}
-function dock(){let t=total(),b=bills[table],exempt=serviceExempt(b,t);$('#dock').innerHTML=`<button class="bill-dock" data-action="bill"><span class="dock-label"><strong>${t.quantity} ${t.quantity===1?'item':'items'} · View bill</strong><small>${b.discount.type==='cash'?(t.serviceRate===0?'10% cash discount · No service':exempt?'Lunch exempt · 10% cash discount':'10% service, then 10% cash discount'):t.serviceRate===0?'No service charge':exempt?(t.service===0?'Lunch menu · No service charge':'Lunch exempt · service on other items'):b.discount.type==='none'?'Includes 10% service':'After discount + 10% service'}</small></span><span class="dock-total">${money(t.total)} →</span></button>`}
+function serviceExempt(b,t){return t.serviceRate===10&&b.lunchService!==true&&b.lines.some(line=>line.serviceExempt)}
+function dock(){let t=total(),b=bills[table],exempt=serviceExempt(b,t);$('#dock').innerHTML=`<button class="bill-dock" data-action="bill"><span class="dock-label"><strong>${t.quantity} ${t.quantity===1?'item':'items'} · View bill</strong><small>${t.lunchServiceOnly?(b.discount.type==='cash'?'Lunch service · 10% cash discount':'10% service on lunch') : b.discount.type==='cash'?(t.serviceRate===0?'10% cash discount · No service':exempt?'Lunch exempt · 10% cash discount':'10% service, then 10% cash discount'):t.serviceRate===0?'No service charge':exempt?(t.service===0?'Lunch menu · No service charge':'Lunch exempt · service on other items'):b.discount.type==='none'?'Includes 10% service':'After discount + 10% service'}</small></span><span class="dock-total">${money(t.total)} →</span></button>`}
 function totalsMarkup(b,t,showNote=false){
- const d=b.discount,cash=d.type==='cash',exempt=serviceExempt(b,t),serviceLabel=t.serviceRate===0?'Service charge · removed':exempt?(t.service===0?'Service charge · lunch exempt':'Service charge · lunch items exempt'):'Service charge · 10%';
- return `<div class="sum-row"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>${t.discount||d.type==='food'?`<div class="sum-row discount"><span>${d.type==='food'?'Food discount · 10%':'Discount'+(d.type==='percent'?' · '+d.value/100+'%':'')}</span><span>−${money(t.discount)}</span></div><div class="sum-row"><span>After discount</span><span>${money(t.net)}</span></div>`:''}<div class="sum-row"><span>${serviceLabel}</span><span>${money(t.service)}</span></div>${cash?`<div class="sum-row"><span>Before cash discount</span><span>${money(t.beforeCash)}</span></div><div class="sum-row discount"><span>Cash discount · 10%</span><span>−${money(t.cashDiscount)}</span></div>`:''}<div class="sum-row grand"><span>Total</span><span>${money(t.total)}</span></div>${showNote?`<p class="service-note">${cash?(t.serviceRate===0?'Cash discount applies to the subtotal. No service charge added.':exempt?'Lunch menu is exempt; cash discount applies after any service on other items.':'Cash discount applies after the service charge.'):(t.serviceRate===0?'No service charge has been added.':exempt?(t.service===0?'Lunch menu items are exempt from service charge.':'Lunch menu items are exempt; service applies to other items.'):'Service is calculated after the discount.')}</p>`:''}`;
+ const d=b.discount,cash=d.type==='cash',exempt=serviceExempt(b,t),serviceLabel=t.lunchServiceOnly?'Lunch service charge · 10%':t.serviceRate===0?'Service charge · removed':exempt?(t.service===0?'Service charge · lunch exempt':'Service charge · lunch items exempt'):'Service charge · 10%';
+ return `<div class="sum-row"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>${t.discount||d.type==='food'?`<div class="sum-row discount"><span>${d.type==='food'?'Food discount · 10%':'Discount'+(d.type==='percent'?' · '+d.value/100+'%':'')}</span><span>−${money(t.discount)}</span></div><div class="sum-row"><span>After discount</span><span>${money(t.net)}</span></div>`:''}<div class="sum-row"><span>${serviceLabel}</span><span>${money(t.service)}</span></div>${cash?`<div class="sum-row"><span>Before cash discount</span><span>${money(t.beforeCash)}</span></div><div class="sum-row discount"><span>Cash discount · 10%</span><span>−${money(t.cashDiscount)}</span></div>`:''}<div class="sum-row grand"><span>Total</span><span>${money(t.total)}</span></div>${showNote?`<p class="service-note">${t.lunchServiceOnly?(cash?'Lunch service is added before the cash discount.':'10% service applies to lunch items.') : cash?(t.serviceRate===0?'Cash discount applies to the subtotal. No service charge added.':exempt?'Lunch menu is exempt; cash discount applies after any service on other items.':'Cash discount applies after the service charge.'):(t.serviceRate===0?'No service charge has been added.':exempt?(t.service===0?'Lunch menu items are exempt from service charge.':'Lunch menu items are exempt; service applies to other items.'):'Service is calculated after the discount.')}</p>`:''}`;
 }
-function renderBill(){let b=bills[table],t=total(),d=b.discount,exempt=serviceExempt(b,t);$('#main').innerHTML=`<div class="bill-layout"><div class="heading-row"><div><div class="eyebrow">TABLE ${table}</div><h1>${variant==='b'?'Check the bill':'Your bill'}</h1></div><button class="small-btn" data-action="menu">+ Items</button></div><section class="receipt"><div class="receipt-heading"><span class="restaurant">THAI BORAN</span><p>Table ${table} · ${t.quantity} ${t.quantity===1?'item':'items'} · Dine-in</p></div>${b.lines.map((l,i)=>`<div class="receipt-line"><div class="line-top"><div><div class="line-name">${esc(l.name)}</div><div class="line-option">${esc(l.option)} · ${money(l.unitPrice)} each</div></div><strong class="line-total">${money(l.unitPrice*l.quantity)}</strong></div><div class="stepper"><button data-action="minus" data-value="${esc(l.key||l.sku)}" aria-label="Remove one ${esc(l.name)}">−</button><output>${l.quantity}</output><button data-action="plus" data-value="${esc(l.key||l.sku)}" aria-label="Add one ${esc(l.name)}">+</button></div></div>`).join('')||'<p class="quiet">No items yet. Tap + Items to start.</p>'}<div class="totals">${totalsMarkup(b,t,true)}</div></section><div class="bill-controls"><div class="discount-panel"><h2>Discount</h2><div class="chips">${[['none',0,'None'],['cash',1000,'Cash 10%'],['food',1000,'Food 10%'],['percent',1500,'15%']].map(([type,v,s])=>`<button class="chip ${d.type===type&&d.value===v?'selected':''}" data-action="discount" data-type="${type}" data-value="${v}">${s}</button>`).join('')}<button class="chip ${d.type!=='none'&&d.type!=='cash'&&d.type!=='food'&&!(d.type==='percent'&&d.value===1500)?'selected':''}" data-action="custom">Custom</button></div>${d.type==='food'?'<p class="service-note">10% off food and whole set menus before service. Separate drinks and takeaway boxes stay full price. Choose one discount per bill.</p>':''}</div><section class="service-panel" aria-label="Service charge"><button type="button" class="service-switch" role="switch" aria-label="10% service charge" aria-checked="${t.serviceRate===10}" data-action="toggle-service"><span class="service-switch-copy"><strong>Service charge · 10%</strong><small>${t.serviceRate===0?'Off · No service charge':exempt?(t.service===0?'Lunch menu exempt · '+money(t.service):'Lunch exempt · service on other items · '+money(t.service)):d.type==='cash'?'Added before cash discount · '+money(t.service):'Added after discount · '+money(t.service)}</small></span><span class="switch-track" aria-hidden="true"><span></span></span></button></section><div class="bill-actions"><button class="wide-btn" data-action="extra-meat" ${extraMeatLines().length?'':'disabled'}>Add extra meat to a dish</button><button class="wide-btn" data-action="customer">Show customer bill</button><button class="wide-btn move-button" data-action="move-table" ${b.lines.length?'':'disabled'}>Move to another table</button><button class="wide-btn primary paid-button" data-action="paid" ${b.lines.length?'':'disabled'}><span class="pay-symbol" aria-hidden="true">£</span> Mark as paid</button></div><div class="void-zone"><button class="wide-btn void-button" data-action="void" ${b.lines.length?'':'disabled'}>Void bill</button><p>Cancelled or entered by mistake? Keep a record in History.</p></div><button class="text-btn danger" data-action="clear">Clear Table ${table}</button></div></div>`}
+function serviceControls(b,t){
+ const hasLunch=b.lines.some(line=>line.serviceExempt);
+ const hasOther=b.lines.some(line=>!line.serviceExempt);
+ const controls=[];
+ function switchButton(action,label,on,alternate){
+  const amount=Math.abs(t.service-BillingEngine.calculate(alternate,'afterDiscount').service);
+  const detail=(on?'On · remove ':'Off · add ')+money(amount);
+  return `<button type="button" class="service-switch" role="switch" aria-label="${esc(label)}" aria-checked="${on}" data-action="${action}"><span class="service-switch-copy"><strong>${esc(label)}</strong><small>${detail}</small></span><span class="switch-track" aria-hidden="true"><span></span></span></button>`;
+ }
+ if(hasLunch){
+  const on=b.lunchService===true;
+  controls.push(switchButton('toggle-lunch-service','Lunch service charge · 10%',on,{...b,lunchService:!on}));
+ }
+ if(!hasLunch||hasOther){
+  const on=(b.serviceRate??10)===10;
+  const label=hasLunch?'Other items · 10% service':'Service charge · 10%';
+  controls.push(switchButton('toggle-service',label,on,{...b,serviceRate:on?0:10}));
+ }
+ return `<section class="service-panel" aria-label="Service charge">${controls.join('')}</section>`;
+}
+function renderBill(){let b=bills[table],t=total(),d=b.discount;$('#main').innerHTML=`<div class="bill-layout"><div class="heading-row"><div><div class="eyebrow">TABLE ${table}</div><h1>${variant==='b'?'Check the bill':'Your bill'}</h1></div><button class="small-btn" data-action="menu">+ Items</button></div><section class="receipt"><div class="receipt-heading"><span class="restaurant">THAI BORAN</span><p>Table ${table} · ${t.quantity} ${t.quantity===1?'item':'items'} · Dine-in</p></div>${b.lines.map((l,i)=>`<div class="receipt-line"><div class="line-top"><div><div class="line-name">${esc(l.name)}</div><div class="line-option">${esc(l.option)} · ${money(l.unitPrice)} each</div></div><strong class="line-total">${money(l.unitPrice*l.quantity)}</strong></div><div class="stepper"><button data-action="minus" data-value="${esc(l.key||l.sku)}" aria-label="Remove one ${esc(l.name)}">−</button><output>${l.quantity}</output><button data-action="plus" data-value="${esc(l.key||l.sku)}" aria-label="Add one ${esc(l.name)}">+</button></div></div>`).join('')||'<p class="quiet">No items yet. Tap + Items to start.</p>'}<div class="totals">${totalsMarkup(b,t,true)}</div></section><div class="bill-controls"><div class="discount-panel"><h2>Discount</h2><div class="chips">${[['none',0,'None'],['cash',1000,'Cash 10%'],['food',1000,'Food 10%'],['percent',1500,'15%']].map(([type,v,s])=>`<button class="chip ${d.type===type&&d.value===v?'selected':''}" data-action="discount" data-type="${type}" data-value="${v}">${s}</button>`).join('')}<button class="chip ${d.type!=='none'&&d.type!=='cash'&&d.type!=='food'&&!(d.type==='percent'&&d.value===1500)?'selected':''}" data-action="custom">Custom</button></div>${d.type==='food'?'<p class="service-note">10% off food and whole set menus before service. Separate drinks and takeaway boxes stay full price. Choose one discount per bill.</p>':''}</div>${serviceControls(b,t)}<div class="bill-actions"><button class="wide-btn" data-action="extra-meat" ${extraMeatLines().length?'':'disabled'}>Add extra meat to a dish</button><button class="wide-btn" data-action="customer">Show customer bill</button><button class="wide-btn move-button" data-action="move-table" ${b.lines.length?'':'disabled'}>Move to another table</button><button class="wide-btn primary paid-button" data-action="paid" ${b.lines.length?'':'disabled'}><span class="pay-symbol" aria-hidden="true">£</span> Mark as paid</button></div><div class="void-zone"><button class="wide-btn void-button" data-action="void" ${b.lines.length?'':'disabled'}>Void bill</button><p>Cancelled or entered by mistake? Keep a record in History.</p></div><button class="text-btn danger" data-action="clear">Clear Table ${table}</button></div></div>`}
 function openSheet(html){$('#sheet').innerHTML=`<div class="sheet-inner">${html}</div>`;$('#sheet').showModal()}
 function header(title){return `<div class="sheet-header"><h2>${esc(title)}</h2><button class="close-btn" data-action="close" aria-label="Close">×</button></div>`}
 function product(id){
  selected=MENU.find(p=>p.id===id);if(!selected)return;
+ if(selected.setMenu?.kind==='lunch'){
+  const buttons=selected.variants.map(v=>
+   `<button type="button" class="choice" data-action="add-lunch" data-value="${esc(v.sku)}"><span>${esc(v.option)}</span><small>${money(v.price_pence)}</small></button>`
+  ).join('');
+  openSheet(header(selected.name)+`<div class="choice-grid lunch-courses">${buttons}</div>`);
+  return;
+ }
  if(selected.setMenu){openSetMenu(selected);return}
  if(selected.variants.length===1){addItem(selected,selected.variants[0]);return}
  choice=null;openSheet(header(selected.name)+`<p class="sheet-desc">${esc(selected.description||'Choose a size or serving.')}</p><div class="choice-grid">${selected.variants.map((v,i)=>`<button class="choice" data-action="choose" data-value="${i}"><span>${esc(v.option)}</span><small>${money(v.price_pence)}</small></button>`).join('')}</div><button class="wide-btn primary" id="add-choice" data-action="add" disabled>Choose an option</button>`)
@@ -141,7 +175,6 @@ function setValue(id){const el=$(`#set-${id}`);return el?el.value:''}
 function selectedSetItem(items,id){const value=setValue(id);return value===''?null:items[Number(value)]}
 function setPriceSummary(){
  const p=selected,set=p?.setMenu;if(!set)return null;
- const sauceItems=set.sauces;
  const values=Object.fromEntries(SetMenuBuilder.fields.map(field=>[field,setValue(field)]));
  try{const quote=SetMenuBuilder.quote(p,values);return {ready:quote.ready,total:quote.total,selections:quote.selections,extras:quote.total-p.variants[0].price_pence,quote}}catch{return {ready:false,total:p.variants[0].price_pence,selections:[],extras:0};}
 }
@@ -153,13 +186,8 @@ function updateSetMenuSheet(){
  if(add){add.disabled=!summary.ready;add.textContent=summary.ready?`Add to Table ${table} · ${money(summary.total)}`:'Choose the required options';}
 }
 function openSetMenu(p){
- const set=p.setMenu;setDraft=p.id;
- const drinkItems=set.drinks.map(item=>({...item,delta:set.kind==='early'?250:0}));
- const sideItems=set.kind==='early'?[{name:'Jasmine rice'},{name:'Chips'},{name:'Sticky rice',delta:100},{name:'Egg fried rice',delta:100},{name:'Egg fried noodles',delta:100}]:[];
- set.sides=sideItems;set.drinks=drinkItems;
- const sauceItems=set.sauces;
- const spiceItems=set.spice||[];
- openSheet(header(set.name)+`<p class="sheet-desc">${esc(set.subtitle)}</p><p class="set-menu-notice">${esc(set.notice)}</p><div class="set-menu-form">${setSelect('starter','Starter',set.starters)}${setSelect('main','Main course',set.mains)}${setSelect('protein','Protein',set.proteins)}${set.kind==='early'?setSelect('side','Side',sideItems):''}${setSelect('drink',set.kind==='lunch'?'Soft drink':'Drink (optional)',drinkItems,set.kind==='lunch'?'Choose a drink':'No drink',set.kind==='lunch')}${setSelect('sauce','Extra sauce (optional)',sauceItems,'No extra sauce',false)}${spiceItems.length?setSelect('spice','Spice level',spiceItems,'Mild',false):''}</div><div class="set-menu-total"><span>Menu total</span><strong id="set-total">${money(p.variants[0].price_pence)}</strong></div><p class="set-menu-summary" id="set-summary">Choose the required options to build this set menu.</p><p class="form-error" id="set-error" role="alert"></p><button class="wide-btn primary" id="add-set" data-action="add-set" disabled>Choose the required options</button>`);
+ const set=p.setMenu;
+ openSheet(header(p.name)+`<p class="sheet-desc">${esc(set.subtitle)}</p><p class="set-menu-notice">${esc(set.notice)}</p><div class="set-menu-form">${setSelect('starter','Starter',set.starters)}${setSelect('main','Main course',set.mains)}${setSelect('protein','Protein',set.proteins)}${setSelect('side','Side',set.sides)}${setSelect('drink','Drink (optional)',set.drinks,'No drink',false)}${setSelect('sauce','Extra sauce (optional)',set.sauces,'No extra sauce',false)}</div><div class="set-menu-total"><span>Menu total</span><strong id="set-total">${money(p.variants[0].price_pence)}</strong></div><p class="set-menu-summary" id="set-summary"></p><p class="form-error" id="set-error" role="alert"></p><button class="wide-btn primary" id="add-set" data-action="add-set" disabled>Choose the required options</button>`);
  updateSetMenuSheet();
 }
 function addSetMenu(){
@@ -171,7 +199,7 @@ function addSetMenu(){
 let pendingExtraMeat=null;
 const extraProteins=['Chicken','Pork','Beef','Prawns','Seafood','Duck'];
 function extraMeatLines(){
- return bills[table].lines.map((line,index)=>({line,index})).filter(({line})=>MENU.some(p=>p.name===line.name&&p.group==='Food'&&!['Extras','Extra sauces','Side dishes','Extra sides','Desserts'].includes(p.section)));
+ return bills[table].lines.map((line,index)=>({line,index})).filter(({line})=>MENU.some(p=>p.name===line.name&&p.group==='Food'&&p.setMenu?.kind!=='lunch'&&p.id!=='SM-LUNCH-EXTRA'&&!['Extras','Extra sauces','Side dishes','Extra sides','Desserts'].includes(p.section)));
 }
 function openExtraMeat(){
  if(storageProblem||menuProblem){toast(storageProblem||menuProblem);return}
@@ -217,10 +245,26 @@ document.addEventListener('change',event=>{if(['extra-dish','extra-protein'].inc
 function refreshOrder(){if(screen==='menu'){renderMenuContent();dock()}else render();}
 function addItem(p,v){
  if(storageProblem||menuProblem){toast(storageProblem||menuProblem);return}
- const line=bills[table].lines.find(l=>l.sku===v.sku&&l.unitPrice===v.price_pence);
- if(line&&line.quantity>=999){toast('Maximum quantity reached');return}
- if(line)line.quantity++;else bills[table].lines.push({key:v.sku+'@'+v.price_pence,sku:v.sku,name:p.name,option:v.option,unitPrice:v.price_pence,quantity:1,serviceExempt:Boolean(p.setMenu?.serviceExempt),foodDiscountEligible:BillingEngine.productIsFood(p)});
- save();if($('#sheet').open)$('#sheet').close();lastAddedId=p.id;refreshOrder();addedFeedback();toast('✓ '+p.name+' added to Table '+table);
+ try{
+  const raw=localStorage.getItem(key);
+  const next=JSON.parse(raw??JSON.stringify(bills));
+  if(JSON.stringify(next[table])!==JSON.stringify(bills[table]))throw Error('This table changed. Reload and check the bill before adding an item.');
+  const lines=next[table].lines;
+  const line=lines.find(l=>l.sku===v.sku&&l.unitPrice===v.price_pence);
+  if(line){
+   if(line.quantity>=999)throw Error('Maximum quantity reached');
+   line.quantity++;
+  }else{
+   lines.push({key:v.sku+'@'+v.price_pence,sku:v.sku,name:p.name,option:v.option,
+    unitPrice:v.price_pence,quantity:1,serviceExempt:Boolean(p.serviceExempt||p.setMenu?.serviceExempt),
+    foodDiscountEligible:BillingEngine.productIsFood(p)});
+  }
+  for(const id of tableIds)BillingEngine.calculate(next[id],'afterDiscount');
+  localStorage.setItem(key,JSON.stringify(next));
+  bills=next;
+ }catch(e){toast(e.name==='QuotaExceededError'?'Storage is full. This item could not be added.':e.message);return}
+ if($('#sheet').open)$('#sheet').close();
+ lastAddedId=p.id;refreshOrder();addedFeedback();toast('✓ '+p.name+' added to Table '+table);
 }
 function changeQuantity(lineKey,delta){
  if(storageProblem){toast(storageProblem);return}
@@ -400,11 +444,27 @@ document.addEventListener('click',e=>{let btn=e.target.closest('[data-action]');
  if(a==='add'){if(selected&&choice!==null)addItem(selected,selected.variants[choice]);return}
  if(a==='extra-meat'){openExtraMeat();return}
  if(a==='confirm-extra-meat'){confirmExtraMeat();return}
+ if(a==='add-lunch'&&selected?.setMenu?.kind==='lunch'){
+  const serving=selected.variants.find(variant=>variant.sku===v);
+  if(serving)addItem(selected,serving);
+  return;
+ }
  if(a==='add-set'){addSetMenu();return}
  if(a==='plus'||a==='minus'){changeQuantity(v,a==='plus'?1:-1);return}
  if(a==='confirm-remove'){confirmRemoval();return}
  if(a==='discount'){applyDiscount(btn.dataset.type,+v);return}
- if(a==='toggle-service'){if(storageProblem){toast(storageProblem);return}bills[table].serviceRate=total().serviceRate===10?0:10;save();renderBill();$('#main').querySelector('[data-action="toggle-service"]').focus({preventScroll:true});return}
+ if(a==='toggle-service'||a==='toggle-lunch-service'){
+  if(storageProblem){toast(storageProblem);return}
+  try{
+   const next=JSON.parse(localStorage.getItem(key)??JSON.stringify(bills)),bill=next[table];
+   if(JSON.stringify(bill)!==JSON.stringify(bills[table]))throw Error('This table changed. Reload before changing service.');
+   if(a==='toggle-lunch-service')bill.lunchService=bill.lunchService!==true;
+   else bill.serviceRate=(bill.serviceRate??10)===10?0:10;
+   for(const id of tableIds)BillingEngine.calculate(next[id],'afterDiscount');
+   localStorage.setItem(key,JSON.stringify(next));bills=next;
+  }catch(err){toast(err.name==='QuotaExceededError'?'Storage is full. The service charge could not be saved.':err.message);return}
+  renderBill();$('#main').querySelector('[data-action="'+a+'"]').focus({preventScroll:true});return;
+ }
  if(a==='custom'){openSheet(header('Custom discount')+'<label class="form-field">Discount type<select id="discount-type"><option value="amount">Amount (£)</option><option value="percent">Percentage (%)</option></select></label><label class="form-field">Discount value<input id="discount-value" type="text" inputmode="decimal" placeholder="0.00"></label><p class="service-note">Discount applies before any service charge. A £ discount is capped at the subtotal.</p><p class="form-error" id="discount-error" role="alert"></p><button class="wide-btn primary" data-action="apply-custom">Apply discount</button>');return}
  if(a==='apply-custom'){try{let type=$('#discount-type').value,value=BillingEngine[type==='amount'?'parseMoney':'parsePercent']($('#discount-value').value);bills[table].discount={type,value};save();$('#sheet').close();renderBill()}catch(e){$('#discount-error').textContent=e.message}return}
  if(a==='customer'){customer();return}

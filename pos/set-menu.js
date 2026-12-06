@@ -5,42 +5,20 @@
  * same catalogue as the à-la-carte menu so they can be searched, edited and
  * included in the normal itemised bill.
  */
-const setMenuProteins={
-  lunch:[
-    ['Bean Curd',0],['Chicken',0],['Pork',0],['Prawns',150],['Seafood',150],
-    ['Fish',150],['Duck',150],['Beef',150]
-  ],
-  early:[
-    ['Vegetable',0],['Bean Curd',0],['Chicken',0],['Pork',0],
-    ['Beef',150],['Duck',150],['Prawns',200],['Seafood',200]
-  ]
-};
-const lunchStarters=[
-  ['Grilled Chicken Satay','2 pcs'],['Thai Fish Cakes','2 pcs'],
-  ['Chicken & Prawn Dumplings','3 pcs'],['Chicken Spring Rolls','2 pcs'],
-  ['Vegetable Spring Rolls','2 pcs'],['Sweet Corn Fritters','2 pcs'],
-  ['Bean Curd Satay','2 pcs']
-].map(([name,portion])=>({name,portion}));
+const earlyProteins=[
+  ['Vegetable',0],['Bean Curd',0],['Chicken',0],['Pork',0],
+  ['Beef',150],['Duck',150],['Prawns',200],['Seafood',200]
+];
 const earlyStarters=[
   ['Sweet Corn Fritters','2 pcs'],['Chicken Spring Rolls','2 pcs'],
   ['Grilled Chicken Satay','2 pcs'],['Chicken & Prawn Dumplings','3 pcs'],
   ['Bean Curd Satay','2 pcs'],['Vegetable Spring Rolls','2 pcs'],
   ['Thai Fish Cakes','2 pcs'],['Vegetable Tempura','4 pcs']
 ].map(([name,portion])=>({name,portion}));
-const lunchMains=[
-  ['Panang Curry',0],['Special Fried Rice',0],['Sweet & Sour Stir Fry',0],
-  ['Holy Basil Stir Fry',0],['Green Curry',0],['Ginger Stir Fry',0],
-  ['Massaman Curry',0],['Garlic & Pepper Stir Fry',0],['Pad Thai Noodles',0],
-  ['Pad Kee Mao Noodles',0],['Boat Noodles',100]
-].map(([name,delta])=>({name,delta}));
 const earlyMains=[
   'Sweet & Sour Stir Fry','Holy Basil Stir Fry','Green Curry','Massaman Curry',
   'Pad Thai Noodles','Garlic & Pepper Stir Fry','Panang Curry','Special Fried Rice'
 ].map(name=>({name,delta:0}));
-const lunchDrinks=[
-  'Pepsi','Diet Coke','7up','Coke Zero','Orange Juice','Mango Juice','Apple Juice',
-  'Cranberry Juice','Jasmine Tea','Green Tea'
-].map(name=>({name,detail:['Pepsi','Diet Coke','7up','Coke Zero'].includes(name)?'Can 330ml':''}));
 const earlyDrinks=[
   'Diet Coke','Pepsi','Sprite','Coke Zero','Fanta','Jasmine Tea','Green Tea','English Breakfast Tea'
 ].map(name=>({name,detail:['Diet Coke','Pepsi','Sprite','Coke Zero','Fanta'].includes(name)?'330ml':'',delta:250}));
@@ -48,18 +26,27 @@ const setSauces=['Sweet Chilli Sauce','Peanut Sauce','Soya Sauce','Spicy Seafood
 
 const SET_MENU_PRODUCTS=[
   {
-    id:'SM-LUNCH',section:'Set menus',menu_number:null,name:'Lunch Deal',source_photo:'f8f1cde3-16cf-432a-8a3e-62e70e4eb0e5.JPG',
-    description:'Starter + main + soft drink. Dine-in lunch offer.',portion:'Starter + Main + Soft Drink',
-    variants:[{option:'Starter + Main + Soft Drink',price_pence:1400,sku:'SM-LUNCH-01',price_status:'Matches photographed menu'}],
-    price_basis:'Printed beside Lunch Deal',notes:'Lunch menu. No service charge. Protein supplements and extra sauce are shown in the photographed menu.',visually_checked:true,group:'Food',
-    setMenu:{kind:'lunch',serviceExempt:true,subtitle:'Starter + main + soft drink',notice:'Lunch menu · no service charge',starters:lunchStarters,mains:lunchMains,proteins:setMenuProteins.lunch,drinks:lunchDrinks,sauces:setSauces,spice:[{name:'Mild'},{name:'Medium'},{name:'Hot'}],riceIncluded:true}
+    id:'SM-LUNCH',section:'Set menus',name:'Lunch Deal',group:'Food',
+    description:'2 courses or 3 courses, including a soft drink.',
+    source_photo:'IMG_3323.HEIC',
+    variants:[
+      {option:'2 courses',price_pence:1595,sku:'SM-LUNCH-2C'},
+      {option:'3 courses',price_pence:1995,sku:'SM-LUNCH-3C'}
+    ],
+    setMenu:{kind:'lunch',serviceExempt:true}
+  },
+  {
+    id:'SM-LUNCH-EXTRA',section:'Set menus',name:'Lunch extra',group:'Food',
+    description:'One lunch supplement, such as extra beef or chicken.',
+    serviceExempt:true,
+    variants:[{option:'Per portion',price_pence:200,sku:'SM-LUNCH-EXTRA-01'}]
   },
   {
     id:'SM-EARLY',section:'Set menus',menu_number:null,name:'Early Bird',source_photo:'27b40cdf-37e8-4065-9a38-6ed36c517381.JPG',
     description:'Starter + main course + side. Sunday–Thursday, 5pm–6:30pm.',portion:'Starter + Main Course + Side',
     variants:[{option:'Starter + Main Course + Side',price_pence:1800,sku:'SM-EARLY-01',price_status:'Matches photographed menu'}],
     price_basis:'Printed beside Early Bird',notes:'Sunday–Thursday, 5pm–6:30pm. Dine-in only. 10% service charge is added. Drink, protein, side and sauce supplements are shown in the photographed menu.',visually_checked:true,group:'Food',
-    setMenu:{kind:'early',serviceExempt:false,subtitle:'Starter + main course + side',notice:'Sunday–Thursday · 5pm–6:30pm · dine-in only · 10% service, removable on the bill',starters:earlyStarters,mains:earlyMains,proteins:setMenuProteins.early,drinks:earlyDrinks,sauces:setSauces,sides:[{name:'Jasmine rice',delta:0},{name:'Chips',delta:0},{name:'Sticky rice',delta:100},{name:'Egg fried rice',delta:100},{name:'Egg fried noodles',delta:100}],riceIncluded:true}
+    setMenu:{kind:'early',serviceExempt:false,subtitle:'Starter + main course + side',notice:'Sunday–Thursday · 5pm–6:30pm · dine-in only · 10% service, removable on the bill',starters:earlyStarters,mains:earlyMains,proteins:earlyProteins,drinks:earlyDrinks,sauces:setSauces,sides:[{name:'Jasmine rice',delta:0},{name:'Chips',delta:0},{name:'Sticky rice',delta:100},{name:'Egg fried rice',delta:100},{name:'Egg fried noodles',delta:100}],riceIncluded:true}
   }
 ];
 for(const product of SET_MENU_PRODUCTS)if(!MENU.some(item=>item.id===product.id))MENU.push(product);
@@ -74,15 +61,13 @@ const SetMenuBuilder=(function(){
  function quote(product,values,requireComplete=false){
   const set=product.setMenu,base=product.variants[0].price_pence;
   if(!set||!Number.isSafeInteger(base)||base<0)throw Error('Invalid set menu price.');
-  const chosen={},required=set.kind==='lunch'?['starter','main','protein','drink']:['starter','main','protein','side'];
+  const chosen={},required=['starter','main','protein','side'];
   for(const field of fields){
    const value=values[field],items=set[lists[field]];
    if(value===undefined||value==='')continue;
    if(!items||!/^\d+$/.test(String(value))||!items[Number(value)])throw Error('Invalid '+field+' choice.');
    chosen[field]=items[Number(value)];
   }
-  // Boat noodles are explicitly limited to pork, beef or chicken in the photo.
-  if(chosen.main?.name==='Boat Noodles'&&chosen.protein&&!['Pork','Beef','Chicken'].includes(name(chosen.protein)))throw Error('Boat Noodles: choose Pork, Beef or Chicken.');
   const ready=required.every(field=>chosen[field]);
   if(requireComplete&&!ready)throw Error('Choose each required option before adding this set menu.');
   let total=base;

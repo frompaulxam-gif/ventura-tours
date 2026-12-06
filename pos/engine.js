@@ -36,13 +36,21 @@
     const net=subtotal-discount;
     if(!['afterDiscount','beforeDiscount'].includes(basis))return {subtotal,quantity,discount,net,service:null,total:null};
     const exemptNet=d.type==='food'?exemptSubtotal-(foodSubtotal?Math.round(discount*exemptFoodSubtotal/foodSubtotal):0):(subtotal?Math.round(exemptSubtotal*net/subtotal):0);
-    const serviceBase=basis==='afterDiscount'?Math.max(0,net-exemptNet):Math.max(0,subtotal-exemptSubtotal);
-    const serviceRate=bill.serviceRate??10;
-    if(![0,10].includes(serviceRate))throw new Error('Invalid service-charge rate');
+    const regularRate=bill.serviceRate??10;
+    if(![0,10].includes(regularRate))throw new Error('Invalid service-charge rate');
+    if(bill.lunchService!==undefined&&typeof bill.lunchService!=='boolean')throw new Error('Invalid lunch service setting');
+    const lunchOn=bill.lunchService===true&&bill.lines.some(line=>line.serviceExempt);
+    const chargeable=basis==='afterDiscount'?net:subtotal;
+    const lunchBase=basis==='afterDiscount'?exemptNet:exemptSubtotal;
+    const regularBase=Math.max(0,chargeable-lunchBase);
+    // Apply one rounded charge to the chosen portions of the bill.
+    const serviceBase=lunchOn?(regularRate===10?chargeable:lunchBase):regularBase;
+    const serviceRate=lunchOn?10:regularRate;
+    const lunchServiceOnly=lunchOn&&(regularRate===0||bill.lines.every(line=>line.serviceExempt));
     const service=Math.round(serviceBase*serviceRate/100);
     const beforeCash=net+service;
     const cashDiscount=d.type==='cash'?Math.round(beforeCash*1000/10000):0;
-    return {subtotal,quantity,discount,net,exemptSubtotal,serviceBase,serviceRate,service,beforeCash,cashDiscount,total:beforeCash-cashDiscount};
+    return {subtotal,quantity,discount,net,exemptSubtotal,serviceBase,serviceRate,service,lunchServiceOnly,beforeCash,cashDiscount,total:beforeCash-cashDiscount};
   }
   function validateState(state){
     if(!state||state.version!==1||!Array.isArray(state.bills)||state.bills.length>500)throw new Error('This is not a valid Thai Boran backup.');
