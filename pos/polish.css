@@ -54,6 +54,7 @@ html[data-style="selected"] .top-tiles .tile{min-height:108px;aspect-ratio:auto}
 }
 .service-panel .service-switch + .service-switch { margin-top: 8px; }
 
-.categories .tile[data-value="D-HH-COCKTAIL"] {
+.categories .tile[data-value="D-HH-COCKTAIL"],
+.categories .tile[data-value="D-HH-MOCKTAIL"] {
   border-color: currentColor;
 }
