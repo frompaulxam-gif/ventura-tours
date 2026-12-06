@@ -215,6 +215,7 @@ function addItem(p,v){
   if(line){
    if(line.quantity>=999)throw Error('Maximum quantity reached');
    line.quantity++;
+   line.name=p.name;
   }else{
    lines.push({key:v.sku+'@'+v.price_pence,sku:v.sku,name:p.name,option:v.option,
     unitPrice:v.price_pence,quantity:1,serviceExempt:Boolean(p.serviceExempt||p.setMenu?.serviceExempt),

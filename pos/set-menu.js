@@ -17,7 +17,7 @@ const SET_MENU_PRODUCTS=[
     setMenu:{kind:'lunch',serviceExempt:true}
   },
   {
-    id:'SM-LUNCH-EXTRA',section:'Set menus',name:'Lunch extra',group:'Food',
+    id:'SM-LUNCH-EXTRA',section:'Set menus',name:'Extra',group:'Food',
     description:'One lunch supplement, such as extra beef or chicken.',
     serviceExempt:true,
     variants:[{option:'Per portion',price_pence:200,sku:'SM-LUNCH-EXTRA-01'}]

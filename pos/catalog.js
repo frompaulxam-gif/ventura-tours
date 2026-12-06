@@ -26,7 +26,7 @@
     return {...original,variants};
    }
    const savedSkus=new Set(edited.variants.map(v=>v.sku));
-   return {...original,...edited,variants:[...edited.variants,...original.variants.filter(v=>!savedSkus.has(v.sku))]};
+   return {...original,...edited,name:original.name,variants:[...edited.variants,...original.variants.filter(v=>!savedSkus.has(v.sku))]};
   }
   function load(){const state=read(),edits=new Map(state.items.map(p=>[p.id,p]));return copy([...base.map(p=>withNewServings(p,edits.get(p.id))),...state.items.filter(p=>!base.some(b=>b.id===p.id))]);}
   function save(product,expected){
