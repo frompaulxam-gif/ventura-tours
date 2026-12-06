@@ -53,3 +53,7 @@ html[data-style="selected"] .top-tiles .tile{min-height:108px;aspect-ratio:auto}
   color: var(--brand);
 }
 .service-panel .service-switch + .service-switch { margin-top: 8px; }
+
+.categories .tile[data-value="D-HH-COCKTAIL"] {
+  border-color: currentColor;
+}
