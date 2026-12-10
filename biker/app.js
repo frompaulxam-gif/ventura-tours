@@ -1,14 +1,33 @@
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { FRONT_SPEC, VARIANT_GROUPS, ALL_VARIANTS, DEFAULT_VARIANT_ID } from './variants.js';
+import {
+  FRONT_SPEC,
+  VARIANT_GROUPS,
+  ALL_VARIANTS,
+  DEFAULT_VARIANT_ID,
+  getVariantById,
+  getVariantTexture,
+  getVariantProof,
+  formatWritingState,
+  makeNoteKey,
+  parseNoteKey,
+} from './variants.js';
 import { createJacketRig, createContactShadow } from './jacket-model.js';
 
-const STORAGE_KEY = 'va-jk-01-3d-review-notes-v1';
+// Origin-local storage keys:
+// - LEGACY_NOTES_KEY is read-only for idempotent one-time migration (never overwritten or cleared).
+// - NOTES_V2_KEY stores { version: 2, migratedFromV1: true, notes: { ... } } so deleted migrated entries never return.
+// - VARIANT_KEY is preserved for continuity.
+// - WRITING_PREF_KEY stores explicit user preference ('on' | 'off') only after the user explicitly chooses one.
+const LEGACY_NOTES_KEY = 'va-jk-01-3d-review-notes-v1';
+const NOTES_V2_KEY = 'va-jk-01-3d-review-notes-v2';
 const VARIANT_KEY = 'va-jk-01-3d-review-variant-v1';
+const WRITING_PREF_KEY = 'va-jk-01-3d-review-writing-v1';
 
 const state = {
   variantId: DEFAULT_VARIANT_ID,
-  view: 'front',          // 'front' | 'back' | 'side'
+  writingPref: null,      // null (use variant default) | true (explicit On) | false (explicit Off)
+  view: 'front',          // 'front' | 'back' | 'side' | 'orbit'
   activeTab: 'backs',     // 'backs' | 'notes'
   noteTarget: 'selected', // 'selected' | 'front'
   notes: {},
@@ -26,6 +45,7 @@ const els = {
   dragHint: document.getElementById('drag-hint'),
   viewBtns: Array.from(document.querySelectorAll('.view-btn')),
   tabBtns: Array.from(document.querySelectorAll('.tab-btn')),
+  writingBtns: Array.from(document.querySelectorAll('.writing-btn')),
   panelBacks: document.getElementById('panel-backs'),
   panelNotes: document.getElementById('panel-notes'),
   groupList: document.getElementById('group-list'),
@@ -44,20 +64,84 @@ const els = {
   savedEmpty: document.getElementById('saved-empty'),
 };
 
-function getVariant(id) {
-  return ALL_VARIANTS.find((v) => v.id === id) || ALL_VARIANTS[0];
+function getEffectiveWriting(variantId = state.variantId) {
+  if (typeof state.writingPref === 'boolean') return state.writingPref;
+  return getVariantById(variantId).defaultWriting;
+}
+
+function formatBackOptionWithWriting(variantId, writingOn) {
+  const v = getVariantById(variantId);
+  return `${v.fullName} (${formatWritingState(writingOn)})`;
+}
+
+function formatBackChipWithWriting(variantId, writingOn) {
+  const v = getVariantById(variantId);
+  return `${v.fullName} · ${formatWritingState(writingOn)}`;
+}
+
+function normalizeNotesMap(rawMap) {
+  const out = {};
+  if (!rawMap || typeof rawMap !== 'object') return out;
+  for (const [rawKey, rawVal] of Object.entries(rawMap)) {
+    if (typeof rawVal !== 'string' || !rawVal.trim()) continue;
+    const parsed = parseNoteKey(rawKey);
+    if (!parsed) continue;
+    const canonical = parsed.isFront
+      ? FRONT_SPEC.id
+      : makeNoteKey(parsed.variantId, parsed.writingOn);
+    out[canonical] = rawVal;
+  }
+  return out;
+}
+
+function persistNotesV2() {
+  const payload = {
+    version: 2,
+    migratedFromV1: true,
+    notes: state.notes,
+  };
+  window.localStorage.setItem(NOTES_V2_KEY, JSON.stringify(payload));
 }
 
 function loadState() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') state.notes = parsed;
-    }
+    // 1. Restore selected variant (retains existing key)
     const savedVar = window.localStorage.getItem(VARIANT_KEY);
     if (savedVar && ALL_VARIANTS.some((v) => v.id === savedVar)) {
       state.variantId = savedVar;
+    }
+
+    // 2. Restore explicit writing preference if the user has set one
+    const savedWriting = window.localStorage.getItem(WRITING_PREF_KEY);
+    if (savedWriting === 'on') {
+      state.writingPref = true;
+    } else if (savedWriting === 'off') {
+      state.writingPref = false;
+    } else {
+      state.writingPref = null;
+    }
+
+    // 3. Load v2 notes or run one-time idempotent migration from legacy v1 (leaving v1 untouched)
+    const rawV2 = window.localStorage.getItem(NOTES_V2_KEY);
+    let hasV2 = false;
+    if (rawV2) {
+      const parsedV2 = JSON.parse(rawV2);
+      if (parsedV2 && typeof parsedV2 === 'object' && parsedV2.migratedFromV1 === true && parsedV2.notes && typeof parsedV2.notes === 'object') {
+        state.notes = normalizeNotesMap(parsedV2.notes);
+        hasV2 = true;
+      }
+    }
+
+    if (!hasV2) {
+      const rawV1 = window.localStorage.getItem(LEGACY_NOTES_KEY);
+      if (rawV1) {
+        const parsedV1 = JSON.parse(rawV1);
+        state.notes = normalizeNotesMap(parsedV1);
+        // Immediately stamp v2 so legacy data stays intact and deleted migrated entries never return
+        persistNotesV2();
+      } else {
+        state.notes = {};
+      }
     }
   } catch {
     // Private browsing or blocked storage — notes still work in memory for the session
@@ -66,7 +150,7 @@ function loadState() {
 
 function saveNotes() {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.notes));
+    persistNotesV2();
     els.saveStatus.textContent = 'Saved in this browser';
   } catch {
     els.saveStatus.textContent = 'Session only';
@@ -76,6 +160,16 @@ function saveNotes() {
 function saveSelectedVariant() {
   try {
     window.localStorage.setItem(VARIANT_KEY, state.variantId);
+  } catch {
+    // ignore
+  }
+}
+
+function saveWritingPref() {
+  try {
+    if (typeof state.writingPref === 'boolean') {
+      window.localStorage.setItem(WRITING_PREF_KEY, state.writingPref ? 'on' : 'off');
+    }
   } catch {
     // ignore
   }
@@ -193,7 +287,7 @@ function initThree() {
 
   texLoader = new THREE.TextureLoader();
   const frontTex = loadTexture(FRONT_SPEC.texture);
-  const backTex = loadTexture(getVariant(state.variantId).texture);
+  const backTex = loadTexture(getVariantTexture(state.variantId, getEffectiveWriting()));
 
   jacketRig = createJacketRig(frontTex, backTex);
   scene.add(jacketRig.root);
@@ -264,17 +358,27 @@ function enableFallback(message) {
 
 function updateFallbackImage() {
   if (state.webglReady) return;
-  const v = getVariant(state.variantId);
+  const v = getVariantById(state.variantId);
+  const writingOn = getEffectiveWriting();
   if (state.view === 'front') {
     els.fallbackImg.src = FRONT_SPEC.proof;
     els.fallbackImg.alt = 'VA-JK-01 jacket front proof with red Venture chest script';
   } else {
-    els.fallbackImg.src = v.proof;
-    els.fallbackImg.alt = `VA-JK-01 jacket back proof: ${v.fullName}`;
+    els.fallbackImg.src = getVariantProof(v, writingOn);
+    els.fallbackImg.alt = `VA-JK-01 jacket back proof: ${formatBackOptionWithWriting(v.id, writingOn)}`;
   }
 }
 
-function setCameraView(viewName, animate = true) {
+function applyCurrentBackArtwork() {
+  const texUrl = getVariantTexture(state.variantId, getEffectiveWriting());
+  if (state.webglReady && jacketRig) {
+    jacketRig.setBackTexture(loadTexture(texUrl));
+    invalidate();
+  }
+  updateFallbackImage();
+}
+
+function setCameraView(viewName, animateTurn = true) {
   state.view = viewName;
   updateHeaderAndButtons();
 
@@ -284,7 +388,7 @@ function setCameraView(viewName, animate = true) {
   }
 
   const destVec = CAMERA_PRESETS[viewName] || CAMERA_PRESETS.front;
-  if (!animate || reducedMotion.matches) {
+  if (!animateTurn || reducedMotion.matches) {
     cameraTween = null;
     camera.position.copy(destVec);
     camera.lookAt(controls.target);
@@ -318,33 +422,53 @@ function setCameraView(viewName, animate = true) {
 
 function selectVariant(variantId, revealBack = true) {
   state.variantId = variantId;
+  state.noteTarget = 'selected';
   saveSelectedVariant();
-  const v = getVariant(variantId);
+  applyCurrentBackArtwork();
 
-  if (state.webglReady && jacketRig) {
-    jacketRig.setBackTexture(loadTexture(v.texture));
-    invalidate();
-  }
   if (revealBack) {
     setCameraView('back', true);
   } else {
-    updateFallbackImage();
     updateHeaderAndButtons();
   }
+  updateWritingUI();
   updateVariantButtons();
   syncNotesUI();
 }
 
+function setExplicitWriting(writingOn, revealBackIfFront = true) {
+  state.writingPref = Boolean(writingOn);
+  saveWritingPref();
+  applyCurrentBackArtwork();
+
+  if (revealBackIfFront && state.view === 'front') {
+    setCameraView('back', true);
+  } else {
+    updateHeaderAndButtons();
+  }
+  updateWritingUI();
+  updateVariantButtons();
+  syncNotesUI();
+}
+
+function updateWritingUI() {
+  const writingOn = getEffectiveWriting();
+  for (const btn of els.writingBtns) {
+    const isOnBtn = btn.dataset.writing === 'on';
+    btn.setAttribute('aria-pressed', String(isOnBtn === writingOn));
+  }
+}
+
 function updateHeaderAndButtons() {
-  const v = getVariant(state.variantId);
+  const backLabel = formatBackChipWithWriting(state.variantId, getEffectiveWriting());
   if (state.view === 'front') {
     els.currentLabel.textContent = 'Front · Venture script';
   } else if (state.view === 'side') {
-    els.currentLabel.textContent = `Side · ${v.fullName}`;
+    els.currentLabel.textContent = `Side · ${backLabel}`;
   } else if (state.view === 'orbit') {
-    els.currentLabel.textContent = v.fullName;
+    els.currentLabel.textContent = backLabel;
   } else {
-    els.currentLabel.textContent = `Back · ${v.fullName}`;
+    els.currentLabel.textContent = `Back · ${backLabel}`;
   }
 
   for (const btn of els.viewBtns) {
@@ -399,7 +523,11 @@ function renderVariantButtons() {
 function updateVariantButtons() {
   for (const btn of els.groupList.querySelectorAll('.variant-btn')) {
     const id = btn.dataset.variantId;
-    btn.classList.toggle('has-note', Boolean((state.notes[id] || '').trim()));
+    const effective = getEffectiveWriting(id);
+    const hasCurrent = Boolean((state.notes[makeNoteKey(id, effective)] || '').trim());
+    const hasAlternate = Boolean((state.notes[makeNoteKey(id, !effective)] || '').trim());
+    btn.classList.toggle('has-note', hasCurrent);
+    btn.classList.toggle('has-alt-note', !hasCurrent && hasAlternate);
     btn.setAttribute('aria-pressed', id === state.variantId ? 'true' : 'false');
   }
 }
@@ -417,28 +545,72 @@ function setActiveTab(tab) {
 }
 
 function currentNoteKey() {
-  return state.noteTarget === 'front' ? FRONT_SPEC.id : state.variantId;
+  if (state.noteTarget === 'front') return FRONT_SPEC.id;
+  return makeNoteKey(state.variantId, getEffectiveWriting());
 }
 
 function getAllSavedEntries() {
   const entries = [];
   const frontText = (state.notes[FRONT_SPEC.id] || '').trim();
   if (frontText) {
-    entries.push({ key: FRONT_SPEC.id, title: 'Front (Venture script)', text: frontText });
+    entries.push({
+      key: FRONT_SPEC.id,
+      isFront: true,
+      variantId: FRONT_SPEC.id,
+      writingOn: null,
+      title: 'Front (Venture script)',
+      text: frontText,
+    });
   }
   for (const v of ALL_VARIANTS) {
-    const t = (state.notes[v.id] || '').trim();
-    if (t) entries.push({ key: v.id, title: v.fullName, text: t });
+    // Check default state first, then alternate state for deterministic readable order
+    const statesOrder = v.defaultWriting ? [true, false] : [false, true];
+    for (const writingOn of statesOrder) {
+      const key = makeNoteKey(v.id, writingOn);
+      const text = (state.notes[key] || '').trim();
+      if (text) {
+        entries.push({
+          key,
+          isFront: false,
+          variantId: v.id,
+          writingOn,
+          title: formatBackOptionWithWriting(v.id, writingOn),
+          text,
+        });
+      }
+    }
   }
   return entries;
 }
 
+function openSavedEntry(entry) {
+  if (entry.isFront) {
+    state.noteTarget = 'front';
+    setCameraView('front', true);
+    setActiveTab('notes');
+    syncNotesUI();
+  } else {
+    state.variantId = entry.variantId;
+    state.writingPref = entry.writingOn;
+    state.noteTarget = 'selected';
+    saveSelectedVariant();
+    saveWritingPref();
+    applyCurrentBackArtwork();
+    setCameraView('back', true);
+    updateWritingUI();
+    updateVariantButtons();
+    setActiveTab('notes');
+    syncNotesUI();
+  }
+  els.noteInput.focus();
+}
+
 function formatPlainTextNotes() {
   const entries = getAllSavedEntries();
-  const v = getVariant(state.variantId);
+  const selectedLabel = formatBackOptionWithWriting(state.variantId, getEffectiveWriting());
   const lines = [
     'VA-JK-01 3D review notes',
-    `Selected back: ${v.fullName}`,
+    `Selected back: ${selectedLabel}`,
     '',
   ];
   if (!entries.length) {
@@ -454,16 +626,16 @@ function formatPlainTextNotes() {
 }
 
 function syncNotesUI() {
-  const v = getVariant(state.variantId);
-  els.targetSelectedBtn.textContent = v.fullName;
+  const writingOn = getEffectiveWriting();
+  const activeKey = currentNoteKey();
+  els.targetSelectedBtn.textContent = formatBackChipWithWriting(state.variantId, writingOn);
   els.targetSelectedBtn.setAttribute('aria-pressed', state.noteTarget === 'selected' ? 'true' : 'false');
   els.targetFrontBtn.setAttribute('aria-pressed', state.noteTarget === 'front' ? 'true' : 'false');
 
-  const key = currentNoteKey();
   els.noteFieldTitle.textContent = state.noteTarget === 'front'
     ? 'Note for Front (Venture script)'
-    : `Note for ${v.fullName}`;
-  els.noteInput.value = state.notes[key] || '';
+    : `Note for ${formatBackOptionWithWriting(state.variantId, writingOn)}`;
+  els.noteInput.value = state.notes[activeKey] || '';
 
   const entries = getAllSavedEntries();
   if (entries.length > 0) {
@@ -481,12 +653,38 @@ function syncNotesUI() {
     for (const e of entries) {
       const li = document.createElement('li');
       li.className = 'saved-item';
-      const strong = document.createElement('strong');
-      strong.textContent = e.title;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'saved-item-btn';
+      btn.dataset.noteKey = e.key;
+      if (e.key === activeKey) {
+        btn.setAttribute('aria-current', 'true');
+      }
+
+      const head = document.createElement('span');
+      head.className = 'saved-item-head';
+
+      const title = document.createElement('span');
+      title.className = 'saved-item-title';
+      title.textContent = e.title;
+
+      const openHint = document.createElement('span');
+      openHint.className = 'saved-item-open';
+      openHint.textContent = e.key === activeKey ? 'Open' : 'View';
+
+      head.appendChild(title);
+      head.appendChild(openHint);
+
       const body = document.createElement('span');
+      body.className = 'saved-item-body';
       body.textContent = e.text;
-      li.appendChild(strong);
-      li.appendChild(body);
+
+      btn.appendChild(head);
+      btn.appendChild(body);
+      btn.addEventListener('click', () => openSavedEntry(e));
+
+      li.appendChild(btn);
       els.savedList.appendChild(li);
     }
   }
@@ -582,6 +780,25 @@ for (const btn of els.tabBtns) {
   });
 }
 
+for (const btn of els.writingBtns) {
+  btn.addEventListener('click', () => {
+    setExplicitWriting(btn.dataset.writing === 'on', true);
+  });
+  btn.addEventListener('keydown', (event) => {
+    const other = els.writingBtns.find((b) => b !== btn);
+    const target = {
+      ArrowLeft: other,
+      ArrowRight: other,
+      Home: els.writingBtns[0],
+      End: els.writingBtns.at(-1),
+    }[event.key];
+    if (!target) return;
+    event.preventDefault();
+    setExplicitWriting(target.dataset.writing === 'on', true);
+    target.focus();
+  });
+}
+
 els.targetSelectedBtn.addEventListener('click', () => {
   state.noteTarget = 'selected';
   syncNotesUI();
@@ -610,6 +827,7 @@ els.downloadNotesBtn.addEventListener('click', downloadNotesTxt);
 
 // Boot — opens on Front with default back loaded and ready under Back
 loadState();
+updateWritingUI();
 renderVariantButtons();
 syncNotesUI();
 initThree();
