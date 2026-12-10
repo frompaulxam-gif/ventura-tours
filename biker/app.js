@@ -25,6 +25,7 @@ const VARIANT_KEY = 'va-jk-01-3d-review-variant-v1';
 const WRITING_PREF_KEY = 'va-jk-01-3d-review-writing-v1';
 
 const state = {
+  mode: '3d',             // '3d' | 'images'
   variantId: DEFAULT_VARIANT_ID,
   writingPref: null,      // null (use variant default) | true (explicit On) | false (explicit Off)
   view: 'front',          // 'front' | 'back' | 'side' | 'orbit'
@@ -36,6 +37,7 @@ const state = {
 
 // Elements
 const els = {
+  app: document.getElementById('app'),
   stageWrap: document.getElementById('stage-wrap'),
   canvas: document.getElementById('viewer-canvas'),
   fallbackStage: document.getElementById('fallback-stage'),
@@ -43,6 +45,7 @@ const els = {
   fallbackNote: document.getElementById('fallback-note'),
   currentLabel: document.getElementById('current-label'),
   dragHint: document.getElementById('drag-hint'),
+  modeBtns: Array.from(document.querySelectorAll('.mode-btn')),
   viewBtns: Array.from(document.querySelectorAll('.view-btn')),
   tabBtns: Array.from(document.querySelectorAll('.tab-btn')),
   writingBtns: Array.from(document.querySelectorAll('.writing-btn')),
@@ -63,6 +66,37 @@ const els = {
   savedList: document.getElementById('saved-list'),
   savedEmpty: document.getElementById('saved-empty'),
 };
+
+function readModeFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('view') || '').toLowerCase() === 'images' ? 'images' : '3d';
+  } catch {
+    return '3d';
+  }
+}
+
+function syncModeToUrl(mode) {
+  try {
+    const url = new URL(window.location.href);
+    if (mode === 'images') {
+      url.searchParams.set('view', 'images');
+    } else {
+      url.searchParams.delete('view');
+    }
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  } catch {
+    // Ignore on non-HTTP or restricted origins
+  }
+}
+
+function isShowingFlatImage() {
+  return state.mode === 'images' || !state.webglReady;
+}
 
 function getEffectiveWriting(variantId = state.variantId) {
   if (typeof state.writingPref === 'boolean') return state.writingPref;
@@ -188,6 +222,11 @@ let camera = null;
 let controls = null;
 let jacketRig = null;
 let texLoader = null;
+let resizeThree = null;
+let threeAttempted = false;
+let fallbackMessage = '';
+let hasDragged = false;
+let userChoseFront = false;
 const textureCache = new Map();
 let cameraTween = null;
 let frameId = 0;
@@ -195,8 +234,9 @@ let frameDirty = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function invalidate() {
+  if (state.mode !== '3d' || !state.webglReady) return;
   frameDirty = true;
-  if (!frameId && state.webglReady) frameId = window.requestAnimationFrame(animate);
+  if (!frameId) frameId = window.requestAnimationFrame(animate);
 }
 
 function loadTexture(url) {
@@ -209,6 +249,7 @@ function loadTexture(url) {
 }
 
 function initThree() {
+  threeAttempted = true;
   try {
     renderer = new THREE.WebGLRenderer({
       canvas: els.canvas,
@@ -227,6 +268,7 @@ function initThree() {
     return false;
   }
 
+  fallbackMessage = '';
   state.webglReady = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0xffffff, 1);
@@ -253,6 +295,7 @@ function initThree() {
   let dragStart;
   controls.addEventListener('start', () => {
     cameraTween = null;
+    hasDragged = true;
     els.dragHint.hidden = true;
     dragStart = camera.position.clone();
   });
@@ -294,6 +337,7 @@ function initThree() {
   scene.add(createContactShadow());
 
   const resize = () => {
+    if (state.mode !== '3d' || !state.webglReady) return;
     const w = els.stageWrap.clientWidth || 360;
     const h = els.stageWrap.clientHeight || 420;
     camera.aspect = w / h;
@@ -304,6 +348,7 @@ function initThree() {
     renderer.setSize(w, h, false);
     invalidate();
   };
+  resizeThree = resize;
   resize();
   window.addEventListener('resize', resize);
   if ('ResizeObserver' in window) {
@@ -321,7 +366,7 @@ function initThree() {
 
 function animate(now) {
   frameId = 0;
-  if (!state.webglReady) return;
+  if (state.mode !== '3d' || !state.webglReady) return;
 
   const turning = Boolean(cameraTween);
   if (cameraTween) {
@@ -342,22 +387,39 @@ function animate(now) {
   if (cameraTween && !frameId) frameId = window.requestAnimationFrame(animate);
 }
 
-function enableFallback(message) {
-  state.webglReady = false;
-  els.canvas.hidden = true;
-  els.dragHint.hidden = true;
-  els.fallbackStage.hidden = false;
-  els.fallbackNote.textContent = message;
-  // Side button is only meaningful in 3D; hide it cleanly in 2D proof fallback
+function syncStagePresentation() {
+  const showFlat = isShowingFlatImage();
+  els.app.dataset.mode = state.mode;
+  els.canvas.hidden = showFlat;
+  els.fallbackStage.hidden = !showFlat;
+  els.dragHint.hidden = showFlat || hasDragged;
+
+  const noteText = state.mode === '3d' && !state.webglReady ? fallbackMessage : '';
+  els.fallbackNote.textContent = noteText;
+  els.fallbackNote.hidden = !noteText;
+
+  // Side button is only meaningful in interactive 3D
   const sideBtn = els.viewBtns.find((b) => b.dataset.view === 'side');
-  if (sideBtn) sideBtn.hidden = true;
-  if (state.view !== 'front' && state.view !== 'back') state.view = 'front';
+  if (sideBtn) sideBtn.hidden = showFlat;
+
+  for (const btn of els.modeBtns) {
+    btn.setAttribute('aria-pressed', btn.dataset.mode === state.mode ? 'true' : 'false');
+  }
+}
+
+function enableFallback(message) {
+  fallbackMessage = message;
+  state.webglReady = false;
+  if (state.view !== 'front' && state.view !== 'back') {
+    state.view = state.mode === 'images' ? 'back' : 'front';
+  }
+  syncStagePresentation();
   updateFallbackImage();
   updateHeaderAndButtons();
 }
 
 function updateFallbackImage() {
-  if (state.webglReady) return;
+  if (!isShowingFlatImage()) return;
   const v = getVariantById(state.variantId);
   const writingOn = getEffectiveWriting();
   if (state.view === 'front') {
@@ -370,22 +432,69 @@ function updateFallbackImage() {
 }
 
 function applyCurrentBackArtwork() {
-  const texUrl = getVariantTexture(state.variantId, getEffectiveWriting());
-  if (state.webglReady && jacketRig) {
+  if (state.mode === '3d' && state.webglReady && jacketRig) {
+    const texUrl = getVariantTexture(state.variantId, getEffectiveWriting());
     jacketRig.setBackTexture(loadTexture(texUrl));
     invalidate();
   }
   updateFallbackImage();
 }
 
-function setCameraView(viewName, animateTurn = true) {
-  state.view = viewName;
-  updateHeaderAndButtons();
+function setMode(nextMode, { updateUrl = true, isBoot = false } = {}) {
+  const normalized = nextMode === 'images' ? 'images' : '3d';
+  if (!isBoot && normalized === state.mode) return;
+  state.mode = normalized;
+  if (updateUrl) syncModeToUrl(normalized);
 
-  if (!state.webglReady) {
+  if (normalized === 'images') {
+    cameraTween = null;
+    if (frameId) {
+      window.cancelAnimationFrame(frameId);
+      frameId = 0;
+    }
+    // Default to showing the selected back in Images mode unless user explicitly chose Front
+    if (isBoot || state.view === 'side' || state.view === 'orbit' || (state.view === 'front' && !userChoseFront && state.noteTarget !== 'front')) {
+      state.view = 'back';
+    }
+    syncStagePresentation();
+    updateFallbackImage();
+    updateHeaderAndButtons();
+    updateVariantButtons();
+    return;
+  }
+
+  // Switching into 3D mode: lazily initialise WebGL only now if not attempted yet
+  if (!threeAttempted) {
+    els.app.dataset.mode = '3d';
+    els.canvas.hidden = false;
+    els.fallbackStage.hidden = true;
+    initThree();
+  }
+
+  if (state.webglReady) {
+    syncStagePresentation();
+    applyCurrentBackArtwork();
+    if (resizeThree) resizeThree();
+    setCameraView(isBoot ? 'front' : state.view, false);
+  } else {
+    if (state.view !== 'front' && state.view !== 'back') state.view = 'front';
+    syncStagePresentation();
+    updateFallbackImage();
+    updateHeaderAndButtons();
+  }
+  updateVariantButtons();
+}
+
+function setCameraView(viewName, animateTurn = true) {
+  if (isShowingFlatImage()) {
+    state.view = viewName === 'front' ? 'front' : 'back';
+    updateHeaderAndButtons();
     updateFallbackImage();
     return;
   }
+
+  state.view = viewName;
+  updateHeaderAndButtons();
 
   const destVec = CAMERA_PRESETS[viewName] || CAMERA_PRESETS.front;
   if (!animateTurn || reducedMotion.matches) {
@@ -423,6 +532,7 @@ function setCameraView(viewName, animateTurn = true) {
 function selectVariant(variantId, revealBack = true) {
   state.variantId = variantId;
   state.noteTarget = 'selected';
+  userChoseFront = false;
   saveSelectedVariant();
   applyCurrentBackArtwork();
 
@@ -442,6 +552,7 @@ function setExplicitWriting(writingOn, revealBackIfFront = true) {
   applyCurrentBackArtwork();
 
   if (revealBackIfFront && state.view === 'front') {
+    userChoseFront = false;
     setCameraView('back', true);
   } else {
     updateHeaderAndButtons();
@@ -496,14 +607,29 @@ function renderVariantButtons() {
       btn.className = 'variant-btn';
       btn.dataset.variantId = item.id;
       btn.setAttribute('aria-label', item.fullName);
+
+      const thumbWrap = document.createElement('span');
+      thumbWrap.className = 'variant-thumb-wrap';
+      thumbWrap.setAttribute('aria-hidden', 'true');
+      const thumb = document.createElement('img');
+      thumb.className = 'variant-thumb';
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      thumb.decoding = 'async';
+      thumbWrap.appendChild(thumb);
+      btn.appendChild(thumbWrap);
+
+      const meta = document.createElement('span');
+      meta.className = 'variant-meta';
       const txt = document.createElement('span');
       txt.textContent = item.label;
-      btn.appendChild(txt);
+      meta.appendChild(txt);
 
       const dot = document.createElement('span');
       dot.className = 'note-dot';
       dot.setAttribute('aria-hidden', 'true');
-      btn.appendChild(dot);
+      meta.appendChild(dot);
+      btn.appendChild(meta);
 
       btn.addEventListener('click', () => {
         selectVariant(item.id, true);
@@ -521,6 +647,7 @@ function renderVariantButtons() {
 }
 
 function updateVariantButtons() {
+  const showThumbs = state.mode === 'images';
   for (const btn of els.groupList.querySelectorAll('.variant-btn')) {
     const id = btn.dataset.variantId;
     const effective = getEffectiveWriting(id);
@@ -529,6 +656,15 @@ function updateVariantButtons() {
     btn.classList.toggle('has-note', hasCurrent);
     btn.classList.toggle('has-alt-note', !hasCurrent && hasAlternate);
     btn.setAttribute('aria-pressed', id === state.variantId ? 'true' : 'false');
+
+    if (showThumbs) {
+      const thumb = btn.querySelector('.variant-thumb');
+      const proofUrl = getVariantProof(id, effective);
+      if (thumb && thumb.dataset.src !== proofUrl) {
+        thumb.dataset.src = proofUrl;
+        thumb.src = proofUrl;
+      }
+    }
   }
 }
 
@@ -586,6 +722,7 @@ function getAllSavedEntries() {
 function openSavedEntry(entry) {
   if (entry.isFront) {
     state.noteTarget = 'front';
+    userChoseFront = true;
     setCameraView('front', true);
     setActiveTab('notes');
     syncNotesUI();
@@ -593,6 +730,7 @@ function openSavedEntry(entry) {
     state.variantId = entry.variantId;
     state.writingPref = entry.writingOn;
     state.noteTarget = 'selected';
+    userChoseFront = false;
     saveSelectedVariant();
     saveWritingPref();
     applyCurrentBackArtwork();
@@ -755,8 +893,35 @@ function downloadNotesTxt() {
 }
 
 // Wire controls
+for (const btn of els.modeBtns) {
+  btn.addEventListener('click', () => {
+    setMode(btn.dataset.mode, { updateUrl: true });
+  });
+  btn.addEventListener('keydown', (event) => {
+    const other = els.modeBtns.find((b) => b !== btn);
+    const target = {
+      ArrowLeft: other,
+      ArrowRight: other,
+      Home: els.modeBtns[0],
+      End: els.modeBtns.at(-1),
+    }[event.key];
+    if (!target) return;
+    event.preventDefault();
+    setMode(target.dataset.mode, { updateUrl: true });
+    target.focus();
+  });
+}
+
+window.addEventListener('popstate', () => {
+  const urlMode = readModeFromUrl();
+  if (urlMode !== state.mode) {
+    setMode(urlMode, { updateUrl: false });
+  }
+});
+
 for (const btn of els.viewBtns) {
   btn.addEventListener('click', () => {
+    userChoseFront = btn.dataset.view === 'front';
     setCameraView(btn.dataset.view, true);
   });
 }
@@ -825,10 +990,9 @@ els.noteInput.addEventListener('input', () => {
 els.copyNotesBtn.addEventListener('click', copyAllNotes);
 els.downloadNotesBtn.addEventListener('click', downloadNotesTxt);
 
-// Boot — opens on Front with default back loaded and ready under Back
+// Boot — normal /biker opens in 3D on Front; ?view=images opens directly in Images on Back without starting WebGL
 loadState();
 updateWritingUI();
 renderVariantButtons();
 syncNotesUI();
-initThree();
-setCameraView('front', false);
+setMode(readModeFromUrl(), { updateUrl: false, isBoot: true });

@@ -42,10 +42,11 @@ html, body {
 /* Minimal gallery header */
 .topbar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -56,10 +57,40 @@ html, body {
   letter-spacing: -0.01em;
 }
 
-.proof-tag {
-  font-size: 12px;
+.mode-toggle {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface);
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.mode-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--muted);
-  white-space: nowrap;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 54px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.mode-btn:hover {
+  color: var(--ink);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
 }
 
 /* Main workspace: stacked phone-first, split on desktop */
@@ -170,6 +201,7 @@ html, body {
   color: #ffffff;
 }
 
+.mode-btn:focus-visible,
 .view-btn:focus-visible,
 .tab-btn:focus-visible,
 .writing-btn:focus-visible,
@@ -181,7 +213,7 @@ html, body {
   outline-offset: 2px;
 }
 
-/* Fallback 2D proof viewer (when WebGL is unavailable) */
+/* Fallback / Images flat proof viewer */
 .fallback-stage {
   position: absolute;
   inset: 0;
@@ -202,6 +234,42 @@ html, body {
   max-height: calc(100% - 26px);
   object-fit: contain;
   display: block;
+}
+
+.app[data-mode="images"] .stage-wrap {
+  height: min(60dvh, 520px);
+  min-height: 340px;
+}
+
+.app[data-mode="images"] .fallback-stage {
+  padding: 44px 10px 8px;
+}
+
+.app[data-mode="images"] .fallback-img {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+
+.app[data-mode="images"] .stage-caption {
+  z-index: 1;
+}
+
+@media (max-width: 859px) {
+  .app[data-mode="images"] .stage-wrap {
+    height: clamp(266px, 88vw, 430px);
+    min-height: 0;
+  }
+
+  .app[data-mode="images"] .fallback-stage {
+    padding: 36px 10px 10px;
+  }
+
+  .app[data-mode="images"] .fallback-img {
+    width: min(100%, 470px);
+    margin-inline: auto;
+    object-fit: cover;
+  }
 }
 
 .fallback-note {
@@ -385,6 +453,64 @@ html, body {
   background: var(--accent-soft);
   color: var(--ink);
   font-weight: 600;
+}
+
+.variant-thumb-wrap {
+  display: none;
+}
+
+.variant-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Images mode: 2-column thumbnail grid reusing existing Back option buttons */
+.app[data-mode="images"] .variant-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.app[data-mode="images"] .variant-btn {
+  width: 100%;
+  padding: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+}
+
+.app[data-mode="images"] .variant-thumb-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+  padding: 4px;
+}
+
+.app[data-mode="images"] .variant-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.app[data-mode="images"] .variant-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.25;
 }
 
 .note-dot {
@@ -651,7 +777,7 @@ html, body {
 /* Desktop split gallery layout */
 @media (min-width: 860px) {
   .topbar {
-    padding: 16px 28px 12px;
+    padding: 12px 28px;
   }
 
   .workspace {
@@ -668,7 +794,8 @@ html, body {
     min-height: calc(100dvh - 52px);
   }
 
-  .stage-wrap {
+  .stage-wrap,
+  .app[data-mode="images"] .stage-wrap {
     height: calc(100dvh - 122px);
     min-height: 500px;
     max-height: 760px;

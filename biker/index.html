@@ -4,18 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <title>VA-JK-01 — 3D Jacket Review</title>
+  <title>VA-JK-01 — Jacket Review</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="app" data-mode="3d">
     <header class="topbar">
       <h1 class="brand-title">VA-JK-01 Venture racer</h1>
-      <span class="proof-tag">Design review</span>
+      <div class="mode-toggle" role="group" aria-label="View mode">
+        <button type="button" class="mode-btn" id="mode-3d-btn" data-mode="3d" aria-pressed="true">3D</button>
+        <button type="button" class="mode-btn" id="mode-images-btn" data-mode="images" aria-pressed="false">Images</button>
+      </div>
     </header>
 
     <main class="workspace">
-      <section class="stage-col" aria-label="3D jacket viewer">
+      <section class="stage-col" aria-label="Jacket viewer">
         <div class="stage-wrap" id="stage-wrap">
           <canvas id="viewer-canvas" aria-label="Interactive 3D Venture racer jacket. Drag to rotate."></canvas>
 
@@ -26,11 +29,11 @@
 
           <div class="fallback-stage" id="fallback-stage" hidden>
             <img id="fallback-img" class="fallback-img" alt="VA-JK-01 design proof">
-            <p class="fallback-note" id="fallback-note"></p>
+            <p class="fallback-note" id="fallback-note" hidden></p>
           </div>
         </div>
 
-        <div class="view-bar" role="group" aria-label="Jacket angle">
+        <div class="view-bar" role="group" aria-label="Jacket view">
           <button type="button" class="view-btn" data-view="front" aria-pressed="true">Front</button>
           <button type="button" class="view-btn" data-view="back" aria-pressed="false">Back</button>
           <button type="button" class="view-btn" data-view="side" aria-pressed="false">Side</button>
