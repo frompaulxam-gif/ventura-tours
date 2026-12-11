@@ -114,6 +114,23 @@ export const VARIANT_GROUPS = [
       },
     ],
   },
+  {
+    id: 'illustration',
+    label: 'Illustration',
+    items: [
+      {
+        id: 'angel-and-v',
+        group: 'Illustration',
+        label: 'Angel and V',
+        fullName: 'Angel and V',
+        defaultWriting: false,
+        texture: './assets/textures/back-angel-and-v.png',
+        proof: './assets/proofs/back-angel-and-v.png',
+        textureWithWriting: './assets/textures/back-angel-and-v-with-writing.png',
+        proofWithWriting: './assets/proofs/back-angel-and-v-with-writing.png',
+      },
+    ],
+  },
 ];
 
 export const ALL_VARIANTS = VARIANT_GROUPS.flatMap((g) => g.items);

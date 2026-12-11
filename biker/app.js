@@ -11,7 +11,7 @@ import {
   formatWritingState,
   makeNoteKey,
   parseNoteKey,
-} from './variants.js';
+} from './variants.js?v=angel-v1';
 import { createJacketRig, createContactShadow } from './jacket-model.js';
 
 // Origin-local storage keys:
@@ -76,6 +76,18 @@ function readModeFromUrl() {
   }
 }
 
+function readBackFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = (params.get('back') || '').trim();
+    if (!raw) return null;
+    const match = ALL_VARIANTS.find((v) => v.id === raw || v.id === raw.toLowerCase());
+    return match ? match.id : null;
+  } catch {
+    return null;
+  }
+}
+
 function syncModeToUrl(mode) {
   try {
     const url = new URL(window.location.href);
@@ -84,6 +96,21 @@ function syncModeToUrl(mode) {
     } else {
       url.searchParams.delete('view');
     }
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  } catch {
+    // Ignore on non-HTTP or restricted origins
+  }
+}
+
+function syncBackToUrl(variantId) {
+  try {
+    if (!readBackFromUrl()) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('back', variantId);
     const next = `${url.pathname}${url.search}${url.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (next !== current) {
@@ -440,7 +467,7 @@ function applyCurrentBackArtwork() {
   updateFallbackImage();
 }
 
-function setMode(nextMode, { updateUrl = true, isBoot = false } = {}) {
+function setMode(nextMode, { updateUrl = true, isBoot = false, initialView = null } = {}) {
   const normalized = nextMode === 'images' ? 'images' : '3d';
   if (!isBoot && normalized === state.mode) return;
   state.mode = normalized;
@@ -453,7 +480,9 @@ function setMode(nextMode, { updateUrl = true, isBoot = false } = {}) {
       frameId = 0;
     }
     // Default to showing the selected back in Images mode unless user explicitly chose Front
-    if (isBoot || state.view === 'side' || state.view === 'orbit' || (state.view === 'front' && !userChoseFront && state.noteTarget !== 'front')) {
+    if (isBoot) {
+      state.view = initialView || 'back';
+    } else if (state.view === 'side' || state.view === 'orbit' || (state.view === 'front' && !userChoseFront && state.noteTarget !== 'front')) {
       state.view = 'back';
     }
     syncStagePresentation();
@@ -461,6 +490,10 @@ function setMode(nextMode, { updateUrl = true, isBoot = false } = {}) {
     updateHeaderAndButtons();
     updateVariantButtons();
     return;
+  }
+
+  if (isBoot) {
+    state.view = initialView || 'front';
   }
 
   // Switching into 3D mode: lazily initialise WebGL only now if not attempted yet
@@ -475,7 +508,7 @@ function setMode(nextMode, { updateUrl = true, isBoot = false } = {}) {
     syncStagePresentation();
     applyCurrentBackArtwork();
     if (resizeThree) resizeThree();
-    setCameraView(isBoot ? 'front' : state.view, false);
+    setCameraView(state.view, false);
   } else {
     if (state.view !== 'front' && state.view !== 'back') state.view = 'front';
     syncStagePresentation();
@@ -534,6 +567,7 @@ function selectVariant(variantId, revealBack = true) {
   state.noteTarget = 'selected';
   userChoseFront = false;
   saveSelectedVariant();
+  syncBackToUrl(variantId);
   applyCurrentBackArtwork();
 
   if (revealBack) {
@@ -732,6 +766,7 @@ function openSavedEntry(entry) {
     state.noteTarget = 'selected';
     userChoseFront = false;
     saveSelectedVariant();
+    syncBackToUrl(entry.variantId);
     saveWritingPref();
     applyCurrentBackArtwork();
     setCameraView('back', true);
@@ -913,6 +948,21 @@ for (const btn of els.modeBtns) {
 }
 
 window.addEventListener('popstate', () => {
+  const urlBack = readBackFromUrl();
+  if (urlBack && urlBack !== state.variantId) {
+    state.variantId = urlBack;
+    state.noteTarget = 'selected';
+    userChoseFront = false;
+    applyCurrentBackArtwork();
+    updateWritingUI();
+    updateVariantButtons();
+    syncNotesUI();
+    if (state.view === 'front') {
+      setCameraView('back', false);
+    } else {
+      updateHeaderAndButtons();
+    }
+  }
   const urlMode = readModeFromUrl();
   if (urlMode !== state.mode) {
     setMode(urlMode, { updateUrl: false });
@@ -990,9 +1040,18 @@ els.noteInput.addEventListener('input', () => {
 els.copyNotesBtn.addEventListener('click', copyAllNotes);
 els.downloadNotesBtn.addEventListener('click', downloadNotesTxt);
 
-// Boot — normal /biker opens in 3D on Front; ?view=images opens directly in Images on Back without starting WebGL
+// Boot — normal /biker opens in 3D on Front; ?back=<id> opens on that back without overwriting saved selection; ?view=images skips WebGL
 loadState();
+const initialMode = readModeFromUrl();
+const initialBack = readBackFromUrl();
+if (initialBack) {
+  state.variantId = initialBack;
+}
 updateWritingUI();
 renderVariantButtons();
 syncNotesUI();
-setMode(readModeFromUrl(), { updateUrl: false, isBoot: true });
+setMode(initialMode, {
+  updateUrl: false,
+  isBoot: true,
+  initialView: initialMode === 'images' || initialBack ? 'back' : 'front',
+});
