@@ -58,3 +58,13 @@ html[data-style="selected"] .top-tiles .tile{min-height:108px;aspect-ratio:auto}
 .categories .tile[data-value="D-HH-MOCKTAIL"] {
   border-color: currentColor;
 }
+
+/* Saved bills */
+.history-heading{flex-wrap:wrap;margin-bottom:12px}
+.history-heading .history-download{display:inline-flex;flex-shrink:0;width:auto;min-height:48px;align-items:center;justify-content:center;gap:8px;background:var(--brand);border-color:var(--brand);color:white;font-size:15px}
+.history-download:disabled{opacity:.55}
+.history-download:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+#csv-info,#csv-result{font-size:14px;line-height:1.5;margin:0 0 10px}
+#csv-result{font-weight:600;color:var(--brand)}
+#csv-result:empty{display:none}
+@media(max-width:540px){.history-heading .history-download{width:100%}}

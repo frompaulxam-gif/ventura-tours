@@ -273,11 +273,44 @@ function dayTotalMarkup(summary){
  if(summary.clearedCount)counts.push(summary.clearedCount+' cleared');
  return `<div class="history-day-total"><div class="history-day-amount"><span>Day total <small>(paid)</small></span><strong>${money(summary.paidTotal)}</strong></div>${summary.tipTotal?`<div class="history-day-amount tip-summary"><span>Tips</span><strong>${money(summary.tipTotal)}</strong></div><div class="history-day-amount tip-summary"><span>Total received</span><strong>${money(summary.receivedTotal)}</strong></div>`:''}<p>${counts.join(' · ')}</p></div>`;
 }
+function historyHeading(entries,groups,error){
+ const dateLabel=date=>new Date(date+'T12:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+ const range=groups.length?(groups.length>1?dateLabel(groups[groups.length-1].date)+' – ':'')+dateLabel(groups[0].date):'';
+ return `<div class="heading-row history-heading">
+  <div><div class="eyebrow">SAVED BILLS</div><h1>History</h1>
+   ${error?'':`<p class="intro" id="history-count">${entries.length} saved ${entries.length===1?'bill':'bills'}${range?' · '+esc(range):''}</p>`}</div>
+  <button type="button" class="wide-btn primary history-download" data-action="export-csv" ${entries.length?'aria-describedby="history-count csv-info"':'disabled'}>
+   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Export CSV</button>
+ </div>
+ ${entries.length?`<p id="csv-info">The CSV includes ${entries.length===1?'the saved bill':'all '+entries.length+' bills'} in this browser on this device${entries.length>historyLimit?', including older bills hidden below':''}. Bill totals appear once. Notes are left out.</p>`:''}
+ <p id="csv-result" role="status" aria-live="polite"></p>`;
+}
+function exportBillsCSV(){
+ const status=$('#csv-result');
+ let file,entries;
+ try{
+  entries=billHistory.read();
+  file=BillsCSV.build(entries,MENU);
+ }catch{status.textContent='Could not verify all saved bills. No CSV created. Keep your history and check the bills.';return}
+ if(!file){status.textContent='No saved bills to export.';return}
+ try{
+  const blob=new Blob([file.text],{type:'text/csv;charset=utf-8'});
+  const link=document.createElement('a');
+  link.download=file.filename;
+  link.href=URL.createObjectURL(blob);
+  document.body.appendChild(link);
+  try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000)}
+  const messages=['Download requested for '+entries.length+' '+(entries.length===1?'bill':'bills')+'. Check the file before clearing any history.'];
+  if(file.unknown)messages.push('Bills with no recorded payment status are marked unknown ('+file.unknown+').');
+  if(file.unclassified)messages.push('Items with no matching menu entry are marked Unclassified ('+file.unclassified+' lines).');
+  status.textContent=messages.join(' ');
+ }catch{status.textContent='Could not start the download. Check your browser settings and try again. Your bills are unchanged.'}
+}
 function renderHistory(){
  let entries,groups=[],error='';try{entries=billHistory.read();groups=BillHistory.groupByServiceDate(entries).map(day=>({...day,summary:BillHistory.summariseDay(day.entries)}))}catch(e){entries=[];error='History could not be read. Your saved data has not been changed.'}
  let remaining=historyLimit;
  const days=groups.map(day=>{const visible=day.entries.slice(0,remaining);remaining-=visible.length;return visible.length?`<section class="history-day" aria-labelledby="day-${day.date}"><h2 id="day-${day.date}"><time datetime="${day.date}">${esc(serviceDateLabel(day.date))}</time></h2>${dayTotalMarkup(day.summary)}<div class="history-list">${visible.map(historyRow).join('')}</div></section>`:''}).join('');
- $('#main').innerHTML=`<div class="bill-layout"><div class="heading-row"><div><div class="eyebrow">SAVED BILLS</div><h1>History</h1><p class="intro">${entries.length} saved ${entries.length===1?'bill':'bills'}</p></div></div><p class="history-note">Grouped by service date. Bills saved before 4am count towards the previous day, using UK time. Day totals include paid bills after discounts and service. Tips are shown separately.</p>${error?`<p class="notice error" role="alert">${error}</p>`:entries.length?`${days}${entries.length>historyLimit?'<button class="wide-btn" data-action="history-more">Show older bills</button>':''}`:'<div class="empty"><h2>No saved bills yet</h2><p>Paid, voided and cleared bills are saved here automatically.</p></div>'}<p class="quiet">History stays in this browser on this device. Clearing browser data also removes history.</p></div>`;
+ $('#main').innerHTML=`<div class="bill-layout">${historyHeading(entries,groups,error)}<p class="history-note">Service days start at 4am UK time. Day totals include discounts and service on paid bills. Tips are shown separately.</p>${error?`<p class="notice error" role="alert">${error}</p>`:entries.length?`${days}${entries.length>historyLimit?'<button class="wide-btn" data-action="history-more">Show older bills</button>':''}`:'<div class="empty"><h2>No saved bills yet</h2><p>Paid, voided and cleared bills are saved here automatically.</p></div>'}<p class="quiet">History stays in this browser on this device. Clearing browser data also removes history.</p></div>`;
 }
 function historyEntry(id){
  try{const entry=billHistory.read().find(e=>e.id===id);if(!entry)throw Error('Saved bill not found.');openSheet(header((entry.status==='paid'?'Paid bill':entry.status==='void'?'Voided bill':'Saved bill')+' · Table '+entry.tableId)+`<div class="history-service-date"><span>Service date</span><strong>${esc(serviceDateLabel(entry.serviceDate))}</strong></div><p class="sheet-desc">${historyStatus(entry)} ${esc(historyDate(entry.savedAt))}</p>${entry.note?`<div class="saved-note"><strong>${entry.status==='void'?'Void reason / note':'Reference / note'}</strong><p>${esc(entry.note)}</p></div>`:''}`+receiptBody(entry.bill,entry.totals,entry.tableId,entry.status==='paid'?'Paid receipt':entry.status==='void'?'Voided bill':'Cleared bill','',entry.tipPence??0)+printControls('print-history',entry.id)+`<button class="wide-btn" data-action="restore-bill" data-value="${esc(entry.id)}">Restore this bill</button>`)}catch(e){toast(e.message)}
@@ -446,6 +479,7 @@ document.addEventListener('click',e=>{let btn=e.target.closest('[data-action]');
  if(a==='paid-no-tip'){confirmPaid(true);return}
  if(a==='clear'){openSheet(header('Clear Table '+table+'?')+'<p class="sheet-desc">A full copy will be saved to History first. Then this table will be emptied and service reset to 10% for its next bill.</p><p class="form-error" id="clear-error" role="alert"></p><button class="wide-btn primary" data-action="confirm-clear">Save to History & clear</button>');return}
  if(a==='confirm-clear'){clearToHistory();return}
+ if(a==='export-csv'){exportBillsCSV();return}
  if(a==='history-entry'){historyEntry(v);return}
  if(a==='history-more'){historyLimit+=50;renderHistory();return}
  if(a==='restore-bill'){prepareRestore(v);return}
