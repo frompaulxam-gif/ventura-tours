@@ -27,7 +27,7 @@
 
  // Read the complete validated BillHistory.read() snapshot. Do not recalculate historic
  // prices or prorate a whole-bill discount. Only the first line carries bill amounts.
- function build(entries,menu){
+ function build(entries,menu,range){
   if(!entries.length)return null;
   const bySku=new Map(),sets=new Map();
   for(const product of menu){
@@ -71,16 +71,24 @@
    }
    if(!entry.id.trim()||!quantity||quantity!==t.quantity||subtotal!==t.subtotal)throw Error('Saved bill does not reconcile.');
   }
+  // A requested interval can start or end on a day with no sales.
+  if(range){from=range.from;to=range.to}
   const filename='thai-boran-bills-'+from+(to===from?'':'-to-'+to)+'.csv';
   return {filename,text:'\uFEFF'+rows.join('\r\n')+'\r\n',unknown,unclassified};
  }
  // Compare UK service dates, not the tablet's time zone or elapsed 24-hour periods.
- function select(entries,period,today){
+ function select(entries,period,today,custom={}){
   if(period==='all')return {entries};
   const [year,month,day]=today.split('-').map(Number);
   const date=(offset,n)=>new Date(Date.UTC(year,month-1+offset,n)).toISOString().slice(0,10);
   let from,to=today;
-  if(period==='month')from=date(0,1);
+  if(period==='custom'){
+   ({from,to}=custom);
+   const valid=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+   if(!valid(from)||!valid(to))return {entries:[],error:'Choose a start date and an end date. Both dates are included.'};
+   if(from>to)return {entries:[],error:'End date must be on or after the start date.'};
+  }
+  else if(period==='month')from=date(0,1);
   else if(period==='last'){from=date(-1,1);to=date(0,0)}
   else if(period==='three'||period==='year'){
    // Rolling period ending today. Clamp the previous anniversary at month end.

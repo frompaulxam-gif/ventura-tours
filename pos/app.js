@@ -282,8 +282,10 @@ function historyHeading(entries,groups,error){
   <div class="csv-tools">
    <label for="csv-period">CSV period<select id="csv-period" ${entries.length?'':'disabled'}>
     <option value="all">All time</option><option value="month">This month</option><option value="last">Last month</option>
-    <option value="three">Past 3 months</option><option value="year">Past year</option>
+    <option value="three">Past 3 months</option><option value="year">Past year</option><option value="custom">Custom</option>
    </select></label>
+   <label class="csv-date" for="csv-start">Start date<input type="date" id="csv-start" aria-describedby="csv-info" required></label>
+   <label class="csv-date" for="csv-end">End date<input type="date" id="csv-end" aria-describedby="csv-info" required></label>
    <button type="button" class="wide-btn primary history-download" data-action="export-csv" ${entries.length?'aria-describedby="history-count csv-info"':'disabled'}>
    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Export CSV</button>
   </div>
@@ -292,30 +294,38 @@ function historyHeading(entries,groups,error){
  <p id="csv-result" role="status" aria-live="polite"></p>`;
 }
 function csvSelection(entries){
- return BillsCSV.select(entries,$('#csv-period').value,BillHistory.serviceDate(new Date()));
+ return BillsCSV.select(entries,$('#csv-period').value,BillHistory.serviceDate(new Date()),{
+  from:$('#csv-start').value,to:$('#csv-end').value
+ });
 }
 function updateCSVScope(entries){
- const {entries:included,from,to}=csvSelection(entries);
+ const custom=$('#csv-period').value==='custom';
+ $('.csv-tools').classList.toggle('is-custom',custom);
+ const {entries:included,from,to,error}=csvSelection(entries);
  const count=included.length;
- const label=count===1?'1 bill':count+' bills';
- const scope=from?(count?label:'No bills')+' · '+csvDateLabel(from)+' – '+csvDateLabel(to)
-  :(count===1?'The saved bill':'All '+label)+(count>historyLimit?', including older entries':'');
- $('#csv-info').textContent=entries.length?'CSV · '+scope+'. Only bills saved in this browser on this device. Bill totals appear once. Notes are left out.':'';
  $('.history-download').disabled=!count;
  $('#csv-result').textContent='';
+ const info=$('#csv-info');
+ if(error||!entries.length){info.textContent=entries.length?error:'';return}
+ const label=count===1?'1 bill':count+' bills';
+ const scope=from?(count?label:'No bills')+' · '+csvDateLabel(from)+(from===to?'':' – '+csvDateLabel(to))
+  :(count===1?'The saved bill':'All '+label)+(count>historyLimit?', including older entries':'');
+ info.textContent='CSV · '+scope+'. Only bills saved in this browser on this device. Bill totals appear once. Notes are left out.';
 }
 document.addEventListener('change',event=>{
- if(event.target.id!=='csv-period')return;
+ if(!['csv-period','csv-start','csv-end'].includes(event.target.id))return;
  try{updateCSVScope(billHistory.read())}catch{renderHistory()}
 });
 function exportBillsCSV(){
  const status=$('#csv-result');
  let file,entries;
  try{
-  entries=csvSelection(billHistory.read()).entries;
-  file=BillsCSV.build(entries,MENU);
+  const selection=csvSelection(billHistory.read());
+  if(selection.error){status.textContent=selection.error;return}
+  entries=selection.entries;
+  file=BillsCSV.build(entries,MENU,$('#csv-period').value==='custom'?selection:undefined);
  }catch{status.textContent='Could not verify all saved bills. No CSV created. Keep your history and check the bills.';return}
- if(!file){status.textContent='No saved bills to export.';return}
+ if(!file){status.textContent='No saved bills in this period.';return}
  try{
   const blob=new Blob([file.text],{type:'text/csv;charset=utf-8'});
   const link=document.createElement('a');
@@ -331,11 +341,14 @@ function exportBillsCSV(){
 }
 function renderHistory(){
  const period=$('#csv-period')?.value||'all';
+ const start=$('#csv-start')?.value||'',end=$('#csv-end')?.value||'';
  let entries,groups=[],error='';try{entries=billHistory.read();groups=BillHistory.groupByServiceDate(entries).map(day=>({...day,summary:BillHistory.summariseDay(day.entries)}))}catch(e){entries=[];error='History could not be read. Your saved data has not been changed.'}
  let remaining=historyLimit;
  const days=groups.map(day=>{const visible=day.entries.slice(0,remaining);remaining-=visible.length;return visible.length?`<section class="history-day" aria-labelledby="day-${day.date}"><h2 id="day-${day.date}"><time datetime="${day.date}">${esc(serviceDateLabel(day.date))}</time></h2>${dayTotalMarkup(day.summary)}<div class="history-list">${visible.map(historyRow).join('')}</div></section>`:''}).join('');
  $('#main').innerHTML=`<div class="bill-layout">${historyHeading(entries,groups,error)}<p class="history-note">Service days start at 4am UK time. Day totals include discounts and service on paid bills. Tips are shown separately.</p>${error?`<p class="notice error" role="alert">${error}</p>`:entries.length?`${days}${entries.length>historyLimit?'<button class="wide-btn" data-action="history-more">Show older bills</button>':''}`:'<div class="empty"><h2>No saved bills yet</h2><p>Paid, voided and cleared bills are saved here automatically.</p></div>'}<p class="quiet">History stays in this browser on this device. Keep the website data to retain your saved bills.</p></div>`;
  $('#csv-period').value=period;
+ $('#csv-start').value=start;
+ $('#csv-end').value=end;
  if(!error)updateCSVScope(entries);
 }
 function historyEntry(id){

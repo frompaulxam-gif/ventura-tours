@@ -1,7 +1,7 @@
 'use strict';
-const CACHE='thai-boran-pos-20261220-24';
+const CACHE='thai-boran-pos-20261220-25';
 const ROOT=new URL('./',self.location.href).href;
-const FILES=['./','index.html','styles.css?v=20261220-pos-24','variants.css?v=20261220-pos-24','polish.css?v=20261220-pos-24','menu.js?v=20261220-pos-24','set-menu.js?v=20261220-pos-24','engine.js?v=20261220-pos-24','history.js?v=20261220-pos-24','bills-csv.js?v=20261220-pos-24','catalog.js?v=20261220-pos-24','search.js?v=20261220-pos-24','epson-print.js?v=20261220-pos-24','app.js?v=20261220-pos-24','pwa.js?v=20261220-pos-24','manifest.webmanifest?v=20261220-pos-24','icons/icon-192.png?v=20261220-pos-24','icons/icon-512.png?v=20261220-pos-24','icons/apple-touch-icon.png?v=20261220-pos-24'];
+const FILES=['./','index.html','styles.css?v=20261220-pos-25','variants.css?v=20261220-pos-25','polish.css?v=20261220-pos-25','menu.js?v=20261220-pos-25','set-menu.js?v=20261220-pos-25','engine.js?v=20261220-pos-25','history.js?v=20261220-pos-25','bills-csv.js?v=20261220-pos-25','catalog.js?v=20261220-pos-25','search.js?v=20261220-pos-25','epson-print.js?v=20261220-pos-25','app.js?v=20261220-pos-25','pwa.js?v=20261220-pos-25','manifest.webmanifest?v=20261220-pos-25','icons/icon-192.png?v=20261220-pos-25','icons/icon-512.png?v=20261220-pos-25','icons/apple-touch-icon.png?v=20261220-pos-25'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(file=>new URL(file,ROOT).href)))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('thai-boran-pos-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
