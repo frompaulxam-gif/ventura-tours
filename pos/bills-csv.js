@@ -74,6 +74,22 @@
   const filename='thai-boran-bills-'+from+(to===from?'':'-to-'+to)+'.csv';
   return {filename,text:'\uFEFF'+rows.join('\r\n')+'\r\n',unknown,unclassified};
  }
- const api={build};
+ // Compare UK service dates, not the tablet's time zone or elapsed 24-hour periods.
+ function select(entries,period,today){
+  if(period==='all')return {entries};
+  const [year,month,day]=today.split('-').map(Number);
+  const date=(offset,n)=>new Date(Date.UTC(year,month-1+offset,n)).toISOString().slice(0,10);
+  let from,to=today;
+  if(period==='month')from=date(0,1);
+  else if(period==='last'){from=date(-1,1);to=date(0,0)}
+  else if(period==='three'||period==='year'){
+   // Rolling period ending today. Clamp the previous anniversary at month end.
+   const offset=period==='three'?-3:-12;
+   const lastDay=Number(date(offset+1,0).slice(-2));
+   from=date(offset,Math.min(day,lastDay)+1);
+  }else throw Error('Unknown CSV period.');
+  return {entries:entries.filter(e=>e.serviceDate>=from&&e.serviceDate<=to),from,to};
+ }
+ const api={build,select};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.BillsCSV=api;
 })(typeof window!=='undefined'?window:globalThis);

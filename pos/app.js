@@ -246,7 +246,7 @@ function confirmRemoval(){
  bills[table].lines.splice(index,1);save();$('#sheet').close();lastAddedId=null;refreshOrder();toast(line.name+' removed');
 }
 function tipMarkup(tipPence,billTotal){return tipPence?`<div class="payment-breakdown"><div class="sum-row"><span>Tip</span><span>${money(tipPence)}</span></div><div class="sum-row"><strong>Total received</strong><strong>${money(billTotal+tipPence)}</strong></div></div>`:''}
-function receiptBody(b,t,tableLabel,kind='Dine-in bill',detail='',tipPence=0){return `<div class="receipt-preview"><h2>THAI BORAN</h2><div class="receipt-meta">${esc(kind)} · Table ${esc(tableLabel)}${detail?'<br>'+esc(detail):''}</div><table class="receipt-table"><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Amount</th></tr></thead><tbody>${b.lines.map(l=>`<tr><td>${esc(l.name)}<div class="bill-item-option">${esc(l.option)} · ${money(l.unitPrice)} each</div></td><td class="right">${l.quantity}</td><td class="right">${money(l.unitPrice*l.quantity)}</td></tr>`).join('')}</tbody></table>${totalsMarkup(b,t)}${tipMarkup(tipPence,t.total)}<p class="receipt-thanks">Thank you for dining with us.</p></div>`}
+function receiptBody(b,t,tableLabel,kind='Dine-in bill',detail='',tipPence=0){return `<div class="receipt-preview"><h2>THAI BORAN</h2><div class="receipt-meta">${esc(kind)} · Table ${esc(tableLabel)}<br>${esc(detail||historyDate(new Date().toISOString()))}<br>${esc(EpsonPrinter.vatLine)}</div><table class="receipt-table"><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Amount</th></tr></thead><tbody>${b.lines.map(l=>`<tr><td>${esc(l.name)}<div class="bill-item-option">${esc(l.option)} · ${money(l.unitPrice)} each</div></td><td class="right">${l.quantity}</td><td class="right">${money(l.unitPrice*l.quantity)}</td></tr>`).join('')}</tbody></table>${totalsMarkup(b,t)}${tipMarkup(tipPence,t.total)}<p class="receipt-thanks">Thank you for dining with us.</p></div>`}
 function printControls(action,id='',disabled=false){return `<button class="wide-btn primary" data-action="${action}" data-value="${esc(id)}" ${disabled?'disabled':''}>${action==='print-history'?'Print saved bill':'Print bill'}</button><p class="print-hint">Opens Epson TM Print Assistant on iPad or iPhone. Printing keeps this bill saved.</p><button class="text-btn print-alternative" data-action="${action}-system" data-value="${esc(id)}" ${disabled?'disabled':''}>Other printer / PDF</button>`}
 function customer(){openSheet(header('Table '+table)+receiptBody(bills[table],total(),table)+printControls('print-current','',!bills[table].lines.length))}
 function printBill(b,t,tableLabel,kind='Dine-in bill',detail='',system=false,note='',tipPence=0){
@@ -273,23 +273,46 @@ function dayTotalMarkup(summary){
  if(summary.clearedCount)counts.push(summary.clearedCount+' cleared');
  return `<div class="history-day-total"><div class="history-day-amount"><span>Day total <small>(paid)</small></span><strong>${money(summary.paidTotal)}</strong></div>${summary.tipTotal?`<div class="history-day-amount tip-summary"><span>Tips</span><strong>${money(summary.tipTotal)}</strong></div><div class="history-day-amount tip-summary"><span>Total received</span><strong>${money(summary.receivedTotal)}</strong></div>`:''}<p>${counts.join(' · ')}</p></div>`;
 }
+const csvDateLabel=date=>new Date(date+'T12:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
 function historyHeading(entries,groups,error){
- const dateLabel=date=>new Date(date+'T12:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
- const range=groups.length?(groups.length>1?dateLabel(groups[groups.length-1].date)+' – ':'')+dateLabel(groups[0].date):'';
+ const range=groups.length?(groups.length>1?csvDateLabel(groups[groups.length-1].date)+' – ':'')+csvDateLabel(groups[0].date):'';
  return `<div class="heading-row history-heading">
   <div><div class="eyebrow">SAVED BILLS</div><h1>History</h1>
    ${error?'':`<p class="intro" id="history-count">${entries.length} saved ${entries.length===1?'bill':'bills'}${range?' · '+esc(range):''}</p>`}</div>
-  <button type="button" class="wide-btn primary history-download" data-action="export-csv" ${entries.length?'aria-describedby="history-count csv-info"':'disabled'}>
+  <div class="csv-tools">
+   <label for="csv-period">CSV period<select id="csv-period" ${entries.length?'':'disabled'}>
+    <option value="all">All time</option><option value="month">This month</option><option value="last">Last month</option>
+    <option value="three">Past 3 months</option><option value="year">Past year</option>
+   </select></label>
+   <button type="button" class="wide-btn primary history-download" data-action="export-csv" ${entries.length?'aria-describedby="history-count csv-info"':'disabled'}>
    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Export CSV</button>
+  </div>
  </div>
- ${entries.length?`<p id="csv-info">The CSV includes ${entries.length===1?'the saved bill':'all '+entries.length+' bills'} in this browser on this device${entries.length>historyLimit?', including older bills hidden below':''}. Bill totals appear once. Notes are left out.</p>`:''}
+ <p id="csv-info" aria-live="polite"></p>
  <p id="csv-result" role="status" aria-live="polite"></p>`;
 }
+function csvSelection(entries){
+ return BillsCSV.select(entries,$('#csv-period').value,BillHistory.serviceDate(new Date()));
+}
+function updateCSVScope(entries){
+ const {entries:included,from,to}=csvSelection(entries);
+ const count=included.length;
+ const label=count===1?'1 bill':count+' bills';
+ const scope=from?(count?label:'No bills')+' · '+csvDateLabel(from)+' – '+csvDateLabel(to)
+  :(count===1?'The saved bill':'All '+label)+(count>historyLimit?', including older entries':'');
+ $('#csv-info').textContent=entries.length?'CSV · '+scope+'. Only bills saved in this browser on this device. Bill totals appear once. Notes are left out.':'';
+ $('.history-download').disabled=!count;
+ $('#csv-result').textContent='';
+}
+document.addEventListener('change',event=>{
+ if(event.target.id!=='csv-period')return;
+ try{updateCSVScope(billHistory.read())}catch{renderHistory()}
+});
 function exportBillsCSV(){
  const status=$('#csv-result');
  let file,entries;
  try{
-  entries=billHistory.read();
+  entries=csvSelection(billHistory.read()).entries;
   file=BillsCSV.build(entries,MENU);
  }catch{status.textContent='Could not verify all saved bills. No CSV created. Keep your history and check the bills.';return}
  if(!file){status.textContent='No saved bills to export.';return}
@@ -300,20 +323,23 @@ function exportBillsCSV(){
   link.href=URL.createObjectURL(blob);
   document.body.appendChild(link);
   try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000)}
-  const messages=['Download requested for '+entries.length+' '+(entries.length===1?'bill':'bills')+'. Check the file before clearing any history.'];
+  const messages=['Download requested for '+entries.length+' '+(entries.length===1?'bill':'bills')+'. All saved bills are unchanged.'];
   if(file.unknown)messages.push('Bills with no recorded payment status are marked unknown ('+file.unknown+').');
   if(file.unclassified)messages.push('Items with no matching menu entry are marked Unclassified ('+file.unclassified+' lines).');
   status.textContent=messages.join(' ');
  }catch{status.textContent='Could not start the download. Check your browser settings and try again. Your bills are unchanged.'}
 }
 function renderHistory(){
+ const period=$('#csv-period')?.value||'all';
  let entries,groups=[],error='';try{entries=billHistory.read();groups=BillHistory.groupByServiceDate(entries).map(day=>({...day,summary:BillHistory.summariseDay(day.entries)}))}catch(e){entries=[];error='History could not be read. Your saved data has not been changed.'}
  let remaining=historyLimit;
  const days=groups.map(day=>{const visible=day.entries.slice(0,remaining);remaining-=visible.length;return visible.length?`<section class="history-day" aria-labelledby="day-${day.date}"><h2 id="day-${day.date}"><time datetime="${day.date}">${esc(serviceDateLabel(day.date))}</time></h2>${dayTotalMarkup(day.summary)}<div class="history-list">${visible.map(historyRow).join('')}</div></section>`:''}).join('');
- $('#main').innerHTML=`<div class="bill-layout">${historyHeading(entries,groups,error)}<p class="history-note">Service days start at 4am UK time. Day totals include discounts and service on paid bills. Tips are shown separately.</p>${error?`<p class="notice error" role="alert">${error}</p>`:entries.length?`${days}${entries.length>historyLimit?'<button class="wide-btn" data-action="history-more">Show older bills</button>':''}`:'<div class="empty"><h2>No saved bills yet</h2><p>Paid, voided and cleared bills are saved here automatically.</p></div>'}<p class="quiet">History stays in this browser on this device. Clearing browser data also removes history.</p></div>`;
+ $('#main').innerHTML=`<div class="bill-layout">${historyHeading(entries,groups,error)}<p class="history-note">Service days start at 4am UK time. Day totals include discounts and service on paid bills. Tips are shown separately.</p>${error?`<p class="notice error" role="alert">${error}</p>`:entries.length?`${days}${entries.length>historyLimit?'<button class="wide-btn" data-action="history-more">Show older bills</button>':''}`:'<div class="empty"><h2>No saved bills yet</h2><p>Paid, voided and cleared bills are saved here automatically.</p></div>'}<p class="quiet">History stays in this browser on this device. Keep the website data to retain your saved bills.</p></div>`;
+ $('#csv-period').value=period;
+ if(!error)updateCSVScope(entries);
 }
 function historyEntry(id){
- try{const entry=billHistory.read().find(e=>e.id===id);if(!entry)throw Error('Saved bill not found.');openSheet(header((entry.status==='paid'?'Paid bill':entry.status==='void'?'Voided bill':'Saved bill')+' · Table '+entry.tableId)+`<div class="history-service-date"><span>Service date</span><strong>${esc(serviceDateLabel(entry.serviceDate))}</strong></div><p class="sheet-desc">${historyStatus(entry)} ${esc(historyDate(entry.savedAt))}</p>${entry.note?`<div class="saved-note"><strong>${entry.status==='void'?'Void reason / note':'Reference / note'}</strong><p>${esc(entry.note)}</p></div>`:''}`+receiptBody(entry.bill,entry.totals,entry.tableId,entry.status==='paid'?'Paid receipt':entry.status==='void'?'Voided bill':'Cleared bill','',entry.tipPence??0)+printControls('print-history',entry.id)+`<button class="wide-btn" data-action="restore-bill" data-value="${esc(entry.id)}">Restore this bill</button>`)}catch(e){toast(e.message)}
+ try{const entry=billHistory.read().find(e=>e.id===id);if(!entry)throw Error('Saved bill not found.');openSheet(header((entry.status==='paid'?'Paid bill':entry.status==='void'?'Voided bill':'Saved bill')+' · Table '+entry.tableId)+`<div class="history-service-date"><span>Service date</span><strong>${esc(serviceDateLabel(entry.serviceDate))}</strong></div>${entry.note?`<div class="saved-note"><strong>${entry.status==='void'?'Void reason / note':'Reference / note'}</strong><p>${esc(entry.note)}</p></div>`:''}`+receiptBody(entry.bill,entry.totals,entry.tableId,entry.status==='paid'?'Paid receipt':entry.status==='void'?'Voided bill':'Cleared bill',historyDate(entry.savedAt),entry.tipPence??0)+printControls('print-history',entry.id)+`<button class="wide-btn" data-action="restore-bill" data-value="${esc(entry.id)}">Restore this bill</button>`)}catch(e){toast(e.message)}
 }
 function prepareRestore(id){
  try{const entry=billHistory.read().find(e=>e.id===id);if(!entry)throw Error('Saved bill not found.');pendingRestore=id;
